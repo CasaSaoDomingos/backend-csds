@@ -1,0 +1,168 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+}
+
+enum Periodo {
+  MANHA
+  TARDE
+}
+
+enum Parentesco {
+  MAE
+  PAI
+  AVO
+  AVOZINHA
+  TIO
+  TIA
+  RESPONSAVEL_LEGAL
+  OUTRO
+}
+
+model Turma {
+  id        Int       @id @default(autoincrement())
+  nome      String
+  periodo   Periodo
+  criancas  Crianca[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@map("turmas")
+}
+
+model Crianca {
+  id             Int              @id @default(autoincrement())
+  nome           String
+  dataNascimento DateTime
+  ativo          Boolean          @default(true)
+
+  turmaId        Int
+  turma          Turma            @relation(fields: [turmaId], references: [id])
+
+  responsaveis   CriancaResponsavel[]
+  pesos          Peso[]
+  presencas      Presenca[]
+  comportamentos Comportamento[]
+  participacoes  ParticipacaoAtividade[]
+
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  @@index([turmaId])
+  @@map("criancas")
+}
+
+model Responsavel {
+  id         Int                  @id @default(autoincrement())
+  nome       String
+  telefone   String?
+
+  criancas   CriancaResponsavel[]
+
+  createdAt  DateTime             @default(now())
+  updatedAt  DateTime             @updatedAt
+
+  @@map("responsaveis")
+}
+
+// Vínculo entre criança e responsável — o parentesco fica aqui porque
+// é uma característica da relação, não da pessoa (ex: alguém pode ser
+// "mãe" de uma criança e "tia" de outra que também está sob seus cuidados).
+model CriancaResponsavel {
+  id            Int         @id @default(autoincrement())
+  parentesco    Parentesco
+
+  criancaId     Int
+  crianca       Crianca     @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  responsavelId Int
+  responsavel   Responsavel @relation(fields: [responsavelId], references: [id], onDelete: Cascade)
+
+  createdAt     DateTime    @default(now())
+
+  @@unique([criancaId, responsavelId])
+  @@index([responsavelId])
+  @@map("criancas_responsaveis")
+}
+
+model Peso {
+  id         Int      @id @default(autoincrement())
+  valorKg    Decimal  @db.Decimal(5, 2)
+  data       DateTime
+
+  criancaId  Int
+  crianca    Crianca  @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  createdAt  DateTime @default(now())
+
+  @@index([criancaId, data])
+  @@map("pesos")
+}
+
+model Presenca {
+  id         Int      @id @default(autoincrement())
+  data       DateTime
+  presente   Boolean
+
+  criancaId  Int
+  crianca    Crianca  @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  createdAt  DateTime @default(now())
+
+  @@unique([criancaId, data])
+  @@index([data])
+  @@map("presencas")
+}
+
+model Comportamento {
+  id          Int      @id @default(autoincrement())
+  data        DateTime
+  observacao  String   @db.Text
+
+  criancaId   Int
+  crianca     Crianca  @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  createdAt   DateTime @default(now())
+
+  @@index([criancaId, data])
+  @@map("comportamentos")
+}
+
+model Atividade {
+  id            Int                     @id @default(autoincrement())
+  nome          String
+  descricao     String?                 @db.Text
+  data          DateTime
+
+  participacoes ParticipacaoAtividade[]
+
+  createdAt     DateTime                @default(now())
+  updatedAt     DateTime                @updatedAt
+
+  @@map("atividades")
+}
+
+model ParticipacaoAtividade {
+  id          Int       @id @default(autoincrement())
+
+  criancaId   Int
+  crianca     Crianca   @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  atividadeId Int
+  atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+
+  presente    Boolean   @default(true)
+
+  createdAt   DateTime  @default(now())
+
+  @@unique([criancaId, atividadeId])
+  @@index([atividadeId])
+  @@map("participacoes_atividades")
+}
