@@ -43,13 +43,12 @@ enum StatusJustificativa {
 
 // role: "PROFESSOR" | "COORDENADOR" | "ADMIN"
 model Usuario {
-  id              Int     @id @default(autoincrement())
+  id              String     @id @default(uuid())
   nome            String
   email           String  @unique
   senhaHash       String  
   role            String  @default("PROFESSOR") @db.VarChar(20)
   ativo           Boolean @default(true)
-  deveTrocarSenha Boolean @default(false)
 
   oficinas                  ProfessorAtividade[]  @relation("ProfessorVinculo")
   presencasRegistradas      Presenca[]            @relation("PresencaRegistradaPor")
