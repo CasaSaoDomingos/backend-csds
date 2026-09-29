@@ -33,3 +33,7 @@ Thumbs.db
 
 # Testes / cobertura
 coverage/
+
+.agents/
+.skills/
+*.agent.local
