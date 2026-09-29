@@ -1,5 +1,5 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
+// Enums mantidos apenas onde o conjunto é realmente fixo:
+// Periodo, Parentesco, StatusParticipacao, StatusJustificativa.
 
 generator client {
   provider = "prisma-client-js"
@@ -8,6 +8,8 @@ generator client {
 datasource db {
   provider = "mysql"
 }
+
+// Enums
 
 enum Periodo {
   MANHA
@@ -25,144 +27,303 @@ enum Parentesco {
   OUTRO
 }
 
-model Turma {
-  id        Int       @id @default(autoincrement())
-  nome      String
-  periodo   Periodo
-  criancas  Crianca[]
+enum StatusParticipacao {
+  ATIVA
+  PAUSADA
+  ENCERRADA
+}
 
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+enum StatusJustificativa {
+  PENDENTE
+  APROVADA
+  REJEITADA
+}
+
+// Usuários e autenticação 
+
+// role: "PROFESSOR" | "COORDENADOR" | "ADMIN"
+model Usuario {
+  id              Int     @id @default(autoincrement())
+  nome            String
+  email           String  @unique
+  senhaHash       String  
+  role            String  @default("PROFESSOR") @db.VarChar(20)
+  ativo           Boolean @default(true)
+  deveTrocarSenha Boolean @default(false)
+
+  oficinas                  ProfessorAtividade[]  @relation("ProfessorVinculo")
+  presencasRegistradas      Presenca[]            @relation("PresencaRegistradaPor")
+  justificativasRegistradas Justificativa[]       @relation("JustificativaRegistradaPor")
+  justificativasAvaliadas   Justificativa[]       @relation("JustificativaAvaliadaPor")
+  registrosAula             RegistroAula[]        @relation("RegistroAulaProfessor")
+  registrosNutricionais     RegistroNutricional[] @relation("RegistroNutricionalRegistradoPor")
+  matriculasAlteradas       MatriculaAtividade[]  @relation("MatriculaAlteradaPor")
+  alertasResolvidos         AlertaNutricional[]   @relation("AlertaResolvidoPor")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+  @@map("usuarios")
+}
+
+// Turmas, crianças e responsáveis 
+
+model Turma {
+  id       Int       @id @default(autoincrement())
+  nome     String
+  periodo  Periodo
+  ativa    Boolean   @default(true)
+  criancas Crianca[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("turmas")
 }
 
 model Crianca {
-  id             Int              @id @default(autoincrement())
+  id             Int      @id @default(autoincrement())
   nome           String
-  dataNascimento DateTime
-  ativo          Boolean          @default(true)
+  dataNascimento DateTime @db.Date
+  ativo          Boolean  @default(true)
 
-  turmaId        Int
-  turma          Turma            @relation(fields: [turmaId], references: [id])
+  // LGPD: cadastro precedido de consentimento dos responsáveis legais
+  consentimentoLgpd     Boolean   @default(false)
+  consentimentoLgpdData DateTime?
 
-  responsaveis   CriancaResponsavel[]
-  pesos          Peso[]
-  presencas      Presenca[]
-  comportamentos Comportamento[]
-  participacoes  ParticipacaoAtividade[]
+  turmaId Int
+  turma   Turma @relation(fields: [turmaId], references: [id])
 
-  createdAt      DateTime         @default(now())
-  updatedAt      DateTime         @updatedAt
+  responsaveis          CriancaResponsavel[]
+  matriculas            MatriculaAtividade[]
+  presencas             Presenca[]
+  registrosAula         RegistroAula[]
+  registrosNutricionais RegistroNutricional[]
+  alertasNutricionais   AlertaNutricional[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([turmaId])
+  @@index([nome])
   @@map("criancas")
 }
 
 model Responsavel {
-  id         Int                  @id @default(autoincrement())
-  nome       String
-  telefone   String?
+  id       Int     @id @default(autoincrement())
+  nome     String
+  celular  String
+  email    String?
+  endereco String?
 
-  criancas   CriancaResponsavel[]
+  criancas CriancaResponsavel[]
 
-  createdAt  DateTime             @default(now())
-  updatedAt  DateTime             @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
+  @@index([nome])
   @@map("responsaveis")
 }
 
-// Vínculo entre criança e responsável — o parentesco fica aqui porque
-// é uma característica da relação, não da pessoa (ex: alguém pode ser
-// "mãe" de uma criança e "tia" de outra que também está sob seus cuidados).
+// O parentesco fica no vínculo porque é característica da relação.
+// "principal" define quem é o contato preferencial; "autorizadoBuscar"
+// e "contatoEmergencia" ajudam o professor a achar rápido quem chamar.
 model CriancaResponsavel {
-  id            Int         @id @default(autoincrement())
-  parentesco    Parentesco
+  id                Int        @id @default(autoincrement())
+  parentesco        Parentesco
+  principal         Boolean    @default(false)
+  contatoEmergencia Boolean    @default(false)
+  autorizadoBuscar  Boolean    @default(true)
 
-  criancaId     Int
-  crianca       Crianca     @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+  criancaId Int
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
   responsavelId Int
   responsavel   Responsavel @relation(fields: [responsavelId], references: [id], onDelete: Cascade)
 
-  createdAt     DateTime    @default(now())
+  createdAt DateTime @default(now())
 
   @@unique([criancaId, responsavelId])
   @@index([responsavelId])
   @@map("criancas_responsaveis")
 }
 
-model Peso {
-  id         Int      @id @default(autoincrement())
-  valorKg    Decimal  @db.Decimal(5, 2)
-  data       DateTime
+// Oficinas 
 
-  criancaId  Int
-  crianca    Crianca  @relation(fields: [criancaId], references: [id], onDelete: Cascade)
-
-  createdAt  DateTime @default(now())
-
-  @@index([criancaId, data])
-  @@map("pesos")
-}
-
-model Presenca {
-  id         Int      @id @default(autoincrement())
-  data       DateTime
-  presente   Boolean
-
-  criancaId  Int
-  crianca    Crianca  @relation(fields: [criancaId], references: [id], onDelete: Cascade)
-
-  createdAt  DateTime @default(now())
-
-  @@unique([criancaId, data])
-  @@index([data])
-  @@map("presencas")
-}
-
-model Comportamento {
-  id          Int      @id @default(autoincrement())
-  data        DateTime
-  observacao  String   @db.Text
-
-  criancaId   Int
-  crianca     Crianca  @relation(fields: [criancaId], references: [id], onDelete: Cascade)
-
-  createdAt   DateTime @default(now())
-
-  @@index([criancaId, data])
-  @@map("comportamentos")
-}
-
+// Catálogo dinâmico: criar/renomear/desativar oficinas não exige migration.
 model Atividade {
-  id            Int                     @id @default(autoincrement())
-  nome          String
-  descricao     String?                 @db.Text
-  data          DateTime
+  id        Int     @id @default(autoincrement())
+  nome      String  @unique
+  slug      String  @unique // ex.: "judo", "reforco-pedagogico"
+  descricao String? @db.Text
+  ativa     Boolean @default(true)
 
-  participacoes ParticipacaoAtividade[]
+  professores   ProfessorAtividade[]
+  matriculas    MatriculaAtividade[]
+  presencas     Presenca[]
+  registrosAula RegistroAula[]
 
-  createdAt     DateTime                @default(now())
-  updatedAt     DateTime                @updatedAt
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@map("atividades")
 }
 
-model ParticipacaoAtividade {
-  id          Int       @id @default(autoincrement())
+// Vínculo N:N — um professor pode dar várias oficinas e uma oficina
+// pode ter vários professores. O backend só permite registrar presença
+// e observações nas oficinas em que o professor estiver vinculado.
+model ProfessorAtividade {
+  id Int @id @default(autoincrement())
 
-  criancaId   Int
-  crianca     Crianca   @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+  professorId Int
+  professor   Usuario @relation("ProfessorVinculo", fields: [professorId], references: [id], onDelete: Cascade)
 
   atividadeId Int
   atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
 
-  presente    Boolean   @default(true)
+  createdAt DateTime @default(now())
 
-  createdAt   DateTime  @default(now())
+  @@unique([professorId, atividadeId])
+  @@index([atividadeId])
+  @@map("professores_atividades")
+}
+
+// Matrícula da criança na oficina, com histórico de período e de quem alterou.
+model MatriculaAtividade {
+  id         Int                @id @default(autoincrement())
+  status     StatusParticipacao @default(ATIVA)
+  inicioEm   DateTime           @default(now()) @db.Date
+  encerradaEm DateTime?         @db.Date
+
+  criancaId Int
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  atividadeId Int
+  atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+
+  alteradoPorId Int?
+  alteradoPor   Usuario? @relation("MatriculaAlteradaPor", fields: [alteradoPorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@unique([criancaId, atividadeId])
-  @@index([atividadeId])
-  @@map("participacoes_atividades")
+  @@index([atividadeId, status])
+  @@map("matriculas_atividades")
+}
+
+// Presença e justificativas 
+
+// Um registro por criança, por oficina, por dia (@db.Date evita problemas de fuso/hora).
+model Presenca {
+  id       Int      @id @default(autoincrement())
+  data     DateTime @db.Date
+  presente Boolean
+
+  criancaId Int
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  atividadeId Int
+  atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+
+  registradaPorId Int?
+  registradaPor   Usuario? @relation("PresencaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
+
+  justificativa Justificativa?
+
+  createdAt DateTime @default(now())
+
+  @@unique([criancaId, atividadeId, data])
+  @@index([atividadeId, data])
+  @@index([data])
+  @@map("presencas")
+}
+
+model Justificativa {
+  id     Int                 @id @default(autoincrement())
+  motivo String              @db.Text
+  status StatusJustificativa @default(PENDENTE)
+
+  presencaId Int      @unique
+  presenca   Presenca @relation(fields: [presencaId], references: [id], onDelete: Cascade)
+
+  registradaPorId Int?
+  registradaPor   Usuario? @relation("JustificativaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
+
+  avaliadaPorId Int?
+  avaliadaPor   Usuario?  @relation("JustificativaAvaliadaPor", fields: [avaliadaPorId], references: [id], onDelete: SetNull)
+  avaliadaEm    DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status])
+  @@map("justificativas")
+}
+
+// Acompanhamento pedagógico 
+
+// Relatório individual do aluno em cada oficina: nota opcional (0–10)
+// e observação de comportamento/evolução. Base do histórico do aluno.
+model RegistroAula {
+  id         Int      @id @default(autoincrement())
+  data       DateTime @db.Date
+  nota       Decimal? @db.Decimal(3, 1)
+  observacao String?  @db.Text
+
+  criancaId Int
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  atividadeId Int
+  atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+
+  professorId Int?
+  professor   Usuario? @relation("RegistroAulaProfessor", fields: [professorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([criancaId, data])
+  @@index([atividadeId, data])
+  @@index([professorId])
+  @@map("registros_aula")
+}
+
+// Saúde / nutrição (COORDENADOR e ADMIN)
+
+model RegistroNutricional {
+  id      Int      @id @default(autoincrement())
+  data    DateTime @db.Date
+  pesoKg  Decimal  @db.Decimal(5, 2)
+  alturaM Decimal  @db.Decimal(3, 2)
+
+  criancaId Int
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  registradoPorId Int?
+  registradoPor   Usuario? @relation("RegistroNutricionalRegistradoPor", fields: [registradoPorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([criancaId, data])
+  @@map("registros_nutricionais")
+}
+
+model AlertaNutricional {
+  id        Int       @id @default(autoincrement())
+  descricao String    @db.Text
+  resolvido Boolean   @default(false)
+  resolvidoEm DateTime?
+
+  resolvidoPorId Int?
+  resolvidoPor   Usuario? @relation("AlertaResolvidoPor", fields: [resolvidoPorId], references: [id], onDelete: SetNull)
+
+  criancaId Int
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([criancaId, resolvido])
+  @@map("alertas_nutricionais")
 }
