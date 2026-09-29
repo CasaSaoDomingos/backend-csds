@@ -3,16 +3,20 @@ node_modules/
 
 # Variáveis de ambiente
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
 
 # Build
 dist/
 build/
 *.tsbuildinfo
 
-# Prisma
-/generated/prisma
+# Prisma (client gerado; confira o output do generator)
+src/generated/
+
+# Ferramentas de IA
+.claude/
+.windsurf/
 
 # Logs
 npm-debug.log*
