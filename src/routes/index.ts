@@ -5,6 +5,6 @@ import usuarioRoutes from "./usuario.route"
 const router = Router()
 
 router.use("/auth", authRoutes)
-router.use("/usuario", usuarioRoutes)
+router.use("/usuarios", usuarioRoutes)
 
 export default router

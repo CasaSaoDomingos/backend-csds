@@ -5,11 +5,18 @@ import { AppError } from "../middlewares/error.middleware"
 
 const userService = new UserService()
 
+const getActor = (req: Request) => {
+  const user = (req as AuthenticatedRequest).user
+  if (!user) {
+    throw new AppError("Contexto de autenticação ausente.", 401)
+  }
+  return user
+}
+
 export class UsuarioController {
   public async getAll(_req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const usuarios = await userService.getAllUsers()
-      res.status(200).json(usuarios)
+      res.status(200).json(await userService.getAllUsers())
     } catch (error) {
       next(error)
     }
@@ -17,9 +24,7 @@ export class UsuarioController {
 
   public async getById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const id = req.params.id as string
-      const usuario = await userService.getUserById(id)
-      res.status(200).json(usuario)
+      res.status(200).json(await userService.getUserById(req.params.id as string))
     } catch (error) {
       next(error)
     }
@@ -27,11 +32,8 @@ export class UsuarioController {
 
   public async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const usuario = await userService.CreatedUser(req.body)
-      res.status(201).json({
-        message: "Usuário criado com sucesso.",
-        usuario,
-      })
+      const usuario = await userService.createUser(req.body)
+      res.status(201).json({ message: "Usuário criado com sucesso.", usuario })
     } catch (error) {
       next(error)
     }
@@ -39,18 +41,8 @@ export class UsuarioController {
 
   public async update(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const id = req.params.id as string
-      const authReq = req as AuthenticatedRequest
-
-      if (!authReq.user?.id) {
-        throw new AppError("Contexto de autenticação ausente.", 401)
-      }
-
-      const usuario = await userService.updateUser(authReq.user.id, id, req.body)
-      res.status(200).json({
-        message: "Usuário atualizado com sucesso.",
-        usuario,
-      })
+      const usuario = await userService.updateUser(getActor(req), req.params.id as string, req.body)
+      res.status(200).json({ message: "Usuário atualizado com sucesso.", usuario })
     } catch (error) {
       next(error)
     }
@@ -58,9 +50,7 @@ export class UsuarioController {
 
   public async delete(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const id = req.params.id as string
-      const result = await userService.deleteUser(id)
-      res.status(200).json(result)
+      res.status(200).json(await userService.deactivateUser(getActor(req), req.params.id as string))
     } catch (error) {
       next(error)
     }

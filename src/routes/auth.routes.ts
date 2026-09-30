@@ -1,13 +1,22 @@
 import { Router } from "express"
+import rateLimit from "express-rate-limit"
 import { AuthController } from "../controllers/auth.controller"
 import { authenticateUser } from "../middlewares/auth.middleware"
 
 const authRoutes = Router()
 const authController = new AuthController()
 
-authRoutes.post("/cadastro", (req, res, next) => authController.register(req, res, next))
-authRoutes.post("/login", (req, res, next) => authController.login(req, res, next))
+// Freia força bruta: 10 tentativas de login / 15 min por IP.
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: "error", message: "Muitas tentativas. Tente novamente mais tarde." },
+})
 
+// Cadastro público removido: contas são criadas por um ADMIN (POST /usuarios).
+authRoutes.post("/login", loginLimiter, (req, res, next) => authController.login(req, res, next))
 authRoutes.get("/me", authenticateUser, (req, res, next) => authController.me(req, res, next))
 
 export default authRoutes
