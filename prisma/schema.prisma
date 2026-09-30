@@ -1,6 +1,3 @@
-// Enums mantidos apenas onde o conjunto é realmente fixo:
-// Periodo, Parentesco, StatusParticipacao, StatusJustificativa.
-
 generator client {
   provider = "prisma-client-js"
 }
@@ -10,11 +7,6 @@ datasource db {
 }
 
 // Enums
-
-enum Periodo {
-  MANHA
-  TARDE
-}
 
 enum Parentesco {
   MAE
@@ -39,9 +31,23 @@ enum StatusJustificativa {
   REJEITADA
 }
 
-// Usuários e autenticação 
+enum StatusSessao {
+  AGENDADA
+  REALIZADA
+  CANCELADA
+}
+
+// PENDENTE = a chamada ainda não foi feita para essa criança.
+enum StatusPresenca {
+  PENDENTE
+  PRESENTE
+  FALTOU
+}
+
+// Usuários e autenticação
 
 // role: "PROFESSOR" | "COORDENADOR" | "ADMIN"
+// Usuários não são apagados (histórico de aulas/presenças): desative com ativo = false.
 model Usuario {
   id        String  @id @default(uuid())
   nome      String
@@ -50,14 +56,17 @@ model Usuario {
   role      String  @default("PROFESSOR") @db.VarChar(20)
   ativo     Boolean @default(true)
 
-  oficinas                  ProfessorAtividade[]  @relation("ProfessorVinculo")
+  horariosProfessor         HorarioProfessor[]    @relation("HorarioProfessorVinculo")
+  sessoesProfessor          SessaoProfessor[]     @relation("SessaoProfessorVinculo")
+  sessoesCriadas            SessaoOficina[]       @relation("SessaoCriadaPor")
   presencasRegistradas      Presenca[]            @relation("PresencaRegistradaPor")
   justificativasRegistradas Justificativa[]       @relation("JustificativaRegistradaPor")
   justificativasAvaliadas   Justificativa[]       @relation("JustificativaAvaliadaPor")
   registrosAula             RegistroAula[]        @relation("RegistroAulaProfessor")
   registrosNutricionais     RegistroNutricional[] @relation("RegistroNutricionalRegistradoPor")
-  matriculasAlteradas       MatriculaAtividade[]  @relation("MatriculaAlteradaPor")
+  matriculasAlteradas       MatriculaOficina[]    @relation("MatriculaAlteradaPor")
   alertasResolvidos         AlertaNutricional[]   @relation("AlertaResolvidoPor")
+  transferenciasTurma       TransferenciaTurma[]  @relation("TransferenciaAlteradaPor")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -66,14 +75,20 @@ model Usuario {
   @@map("usuarios")
 }
 
-// Turmas, crianças e responsáveis 
+// Turmas, crianças e responsáveis
 
+// Hoje: "Manhã" e "Tarde". O critério de idade é do coordenador (não há regra no banco).
 model Turma {
-  id       String    @id @default(uuid())
-  nome     String
-  periodo  Periodo
-  ativa    Boolean   @default(true)
-  criancas Crianca[]
+  id    String  @id @default(uuid())
+  nome  String  @unique
+  ativa Boolean @default(true)
+
+  criancas           Crianca[]
+  sessoes            SessaoOficina[]
+  horarios           HorarioRecorrente[]
+  diasNaoLetivos     DiaNaoLetivo[]
+  transferenciasDe   TransferenciaTurma[] @relation("TransferenciaDe")
+  transferenciasPara TransferenciaTurma[] @relation("TransferenciaPara")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -91,15 +106,17 @@ model Crianca {
   consentimentoLgpd     Boolean   @default(false)
   consentimentoLgpdData DateTime?
 
-  turmaId String
-  turma   Turma  @relation(fields: [turmaId], references: [id])
+  // Opcional: a criança pode ser cadastrada antes de o coordenador definir a turma.
+  turmaId String?
+  turma   Turma?  @relation(fields: [turmaId], references: [id], onDelete: SetNull)
 
   responsaveis          CriancaResponsavel[]
-  matriculas            MatriculaAtividade[]
+  matriculas            MatriculaOficina[]
   presencas             Presenca[]
   registrosAula         RegistroAula[]
   registrosNutricionais RegistroNutricional[]
   alertasNutricionais   AlertaNutricional[]
+  transferenciasTurma   TransferenciaTurma[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -107,6 +124,29 @@ model Crianca {
   @@index([turmaId])
   @@index([nome])
   @@map("criancas")
+}
+
+// Histórico das trocas de turma feitas pelo coordenador.
+model TransferenciaTurma {
+  id     String  @id @default(uuid())
+  motivo String? @db.Text
+
+  criancaId String
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+
+  deTurmaId String?
+  deTurma   Turma?  @relation("TransferenciaDe", fields: [deTurmaId], references: [id], onDelete: SetNull)
+
+  paraTurmaId String?
+  paraTurma   Turma?  @relation("TransferenciaPara", fields: [paraTurmaId], references: [id], onDelete: SetNull)
+
+  alteradoPorId String?
+  alteradoPor   Usuario? @relation("TransferenciaAlteradaPor", fields: [alteradoPorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([criancaId, createdAt])
+  @@map("transferencias_turma")
 }
 
 model Responsavel {
@@ -148,48 +188,32 @@ model CriancaResponsavel {
   @@map("criancas_responsaveis")
 }
 
-// Oficinas 
+// Oficinas (catálogo) e matrículas
 
 // Catálogo dinâmico: criar/renomear/desativar oficinas não exige migration.
-model Atividade {
+// A oficina NÃO conhece dia, hora, turma ou professor: isso vive nas sessões.
+// Para "remover" uma oficina, use ativa = false (preserva o histórico).
+model Oficina {
   id        String  @id @default(uuid())
   nome      String  @unique
   slug      String  @unique // ex.: "judo", "reforco-pedagogico"
   descricao String? @db.Text
   ativa     Boolean @default(true)
 
-  professores   ProfessorAtividade[]
-  matriculas    MatriculaAtividade[]
-  presencas     Presenca[]
+  matriculas    MatriculaOficina[]
+  horarios      HorarioRecorrente[]
+  sessoes       SessaoOficina[]
   registrosAula RegistroAula[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@map("atividades")
+  @@map("oficinas")
 }
 
-// Vínculo N:N — um professor pode dar várias oficinas e uma oficina
-// pode ter vários professores. O backend só permite registrar presença
-// e observações nas oficinas em que o professor estiver vinculado.
-model ProfessorAtividade {
-  id String @id @default(uuid())
-
-  professorId String
-  professor   Usuario @relation("ProfessorVinculo", fields: [professorId], references: [id], onDelete: Cascade)
-
-  atividadeId String
-  atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
-
-  createdAt DateTime @default(now())
-
-  @@unique([professorId, atividadeId])
-  @@index([atividadeId])
-  @@map("professores_atividades")
-}
-
-// Matrícula da criança na oficina, com histórico de período e de quem alterou.
-model MatriculaAtividade {
+// Matrícula da criança na oficina (independe do turno), com histórico de quem alterou.
+// A lista de chamada de cada sessão sai de: matrícula ATIVA na oficina + turma da sessão.
+model MatriculaOficina {
   id          String             @id @default(uuid())
   status      StatusParticipacao @default(ATIVA)
   inicioEm    DateTime           @default(now()) @db.Date
@@ -198,8 +222,8 @@ model MatriculaAtividade {
   criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
-  atividadeId String
-  atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  oficinaId String
+  oficina   Oficina @relation(fields: [oficinaId], references: [id], onDelete: Restrict)
 
   alteradoPorId String?
   alteradoPor   Usuario? @relation("MatriculaAlteradaPor", fields: [alteradoPorId], references: [id], onDelete: SetNull)
@@ -207,38 +231,155 @@ model MatriculaAtividade {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@unique([criancaId, atividadeId])
-  @@index([atividadeId, status])
-  @@map("matriculas_atividades")
+  @@unique([criancaId, oficinaId])
+  @@index([oficinaId, status])
+  @@map("matriculas_oficinas")
 }
 
-// Presença e justificativas 
+// Calendário (montado pelo coordenador)
 
-// Um registro por criança, por oficina, por dia (@db.Date evita problemas de fuso/hora).
+// Modelo semanal: "Judô, terça, Manhã, 08:00–09:00, prof. X".
+// Serve para GERAR sessões (ex.: o ano inteiro). Não é o calendário em si.
+// Alterar o modelo só deve reescrever sessões futuras ainda AGENDADAS.
+model HorarioRecorrente {
+  id         String    @id @default(uuid())
+  diaSemana  Int // 0 = domingo ... 6 = sábado
+  horaInicio String    @db.VarChar(5) // "08:00"
+  horaFim    String    @db.VarChar(5)
+  vigenteDe  DateTime  @db.Date
+  vigenteAte DateTime? @db.Date
+  ativo      Boolean   @default(true)
+
+  oficinaId String
+  oficina   Oficina @relation(fields: [oficinaId], references: [id], onDelete: Restrict)
+
+  turmaId String
+  turma   Turma  @relation(fields: [turmaId], references: [id], onDelete: Restrict)
+
+  professores HorarioProfessor[]
+  sessoes     SessaoOficina[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([oficinaId])
+  @@index([turmaId, diaSemana])
+  @@map("horarios_recorrentes")
+}
+
+// Professores padrão do modelo semanal (copiados para cada sessão gerada).
+model HorarioProfessor {
+  id String @id @default(uuid())
+
+  horarioId String
+  horario   HorarioRecorrente @relation(fields: [horarioId], references: [id], onDelete: Cascade)
+
+  professorId String
+  professor   Usuario @relation("HorarioProfessorVinculo", fields: [professorId], references: [id], onDelete: Restrict)
+
+  @@unique([horarioId, professorId])
+  @@index([professorId])
+  @@map("horarios_professores")
+}
+
+// Feriados, recessos e dias sem aula. turmaId nulo = vale para todas as turmas.
+// A geração de sessões pula essas datas.
+model DiaNaoLetivo {
+  id        String   @id @default(uuid())
+  data      DateTime @db.Date
+  descricao String
+
+  turmaId String?
+  turma   Turma?  @relation(fields: [turmaId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([data])
+  @@map("dias_nao_letivos")
+}
+
+// O encontro real: é o que aparece no calendário e onde a presença é registrada.
+// Para "remover" uma sessão com chamada já feita, use status = CANCELADA.
+// A exclusão física só é permitida enquanto não houver presenças (Restrict).
+model SessaoOficina {
+  id         String       @id @default(uuid())
+  data       DateTime     @db.Date
+  horaInicio String       @db.VarChar(5)
+  horaFim    String       @db.VarChar(5)
+  status     StatusSessao @default(AGENDADA)
+  observacao String?      @db.Text // ex.: motivo do cancelamento
+
+  oficinaId String
+  oficina   Oficina @relation(fields: [oficinaId], references: [id], onDelete: Restrict)
+
+  turmaId String
+  turma   Turma  @relation(fields: [turmaId], references: [id], onDelete: Restrict)
+
+  // preenchido quando a sessão foi gerada por um modelo semanal
+  horarioRecorrenteId String?
+  horarioRecorrente   HorarioRecorrente? @relation(fields: [horarioRecorrenteId], references: [id], onDelete: SetNull)
+
+  criadaPorId String?
+  criadaPor   Usuario? @relation("SessaoCriadaPor", fields: [criadaPorId], references: [id], onDelete: SetNull)
+
+  professores SessaoProfessor[]
+  presencas   Presenca[]
+  registros   RegistroAula[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([horarioRecorrenteId, data]) // evita gerar a mesma sessão duas vezes
+  @@index([data, turmaId])
+  @@index([oficinaId, data])
+  @@map("sessoes_oficina")
+}
+
+// Quem dá aquela sessão específica (permite substituto e mais de um professor).
+// O backend só permite registrar presença/observações a professores escalados aqui.
+model SessaoProfessor {
+  id String @id @default(uuid())
+
+  sessaoId String
+  sessao   SessaoOficina @relation(fields: [sessaoId], references: [id], onDelete: Cascade)
+
+  professorId String
+  professor   Usuario @relation("SessaoProfessorVinculo", fields: [professorId], references: [id], onDelete: Restrict)
+
+  @@unique([sessaoId, professorId])
+  @@index([professorId])
+  @@map("sessoes_professores")
+}
+
+// Presença e justificativas
+
+// Uma linha por criança por sessão: é a lista de chamada.
+// O backend gera as linhas (status PENDENTE) quando a sessão é aberta,
+// a partir das matrículas ATIVAS na oficina + crianças da turma da sessão.
 model Presenca {
-  id       String   @id @default(uuid())
-  data     DateTime @db.Date
-  presente Boolean
+  id     String         @id @default(uuid())
+  status StatusPresenca @default(PENDENTE)
+
+  sessaoId String
+  sessao   SessaoOficina @relation(fields: [sessaoId], references: [id], onDelete: Restrict)
 
   criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
-  atividadeId String
-  atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
-
   registradaPorId String?
-  registradaPor   Usuario? @relation("PresencaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
+  registradaPor   Usuario?  @relation("PresencaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
+  registradaEm    DateTime?
 
   justificativa Justificativa?
 
   createdAt DateTime @default(now())
 
-  @@unique([criancaId, atividadeId, data])
-  @@index([atividadeId, data])
-  @@index([data])
+  @@unique([criancaId, sessaoId])
+  @@index([sessaoId, status])
   @@map("presencas")
 }
 
+// Só faz sentido para presenças com status FALTOU (validado no backend).
 model Justificativa {
   id     String              @id @default(uuid())
   motivo String              @db.Text
@@ -261,10 +402,11 @@ model Justificativa {
   @@map("justificativas")
 }
 
-// Acompanhamento pedagógico 
+// Acompanhamento pedagógico
 
 // Relatório individual do aluno em cada oficina: nota opcional (0–10)
 // e observação de comportamento/evolução. Base do histórico do aluno.
+// sessaoId é opcional: liga o registro ao encontro específico quando fizer sentido.
 model RegistroAula {
   id         String   @id @default(uuid())
   data       DateTime @db.Date
@@ -274,8 +416,11 @@ model RegistroAula {
   criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
-  atividadeId String
-  atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
+  oficinaId String
+  oficina   Oficina @relation(fields: [oficinaId], references: [id], onDelete: Restrict)
+
+  sessaoId String?
+  sessao   SessaoOficina? @relation(fields: [sessaoId], references: [id], onDelete: SetNull)
 
   professorId String?
   professor   Usuario? @relation("RegistroAulaProfessor", fields: [professorId], references: [id], onDelete: SetNull)
@@ -284,8 +429,9 @@ model RegistroAula {
   updatedAt DateTime @updatedAt
 
   @@index([criancaId, data])
-  @@index([atividadeId, data])
+  @@index([oficinaId, data])
   @@index([professorId])
+  @@index([sessaoId])
   @@map("registros_aula")
 }
 
