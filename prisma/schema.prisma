@@ -43,12 +43,12 @@ enum StatusJustificativa {
 
 // role: "PROFESSOR" | "COORDENADOR" | "ADMIN"
 model Usuario {
-  id              String     @id @default(uuid())
-  nome            String
-  email           String  @unique
-  senhaHash       String  
-  role            String  @default("PROFESSOR") @db.VarChar(20)
-  ativo           Boolean @default(true)
+  id        String  @id @default(uuid())
+  nome      String
+  email     String  @unique
+  senhaHash String
+  role      String  @default("PROFESSOR") @db.VarChar(20)
+  ativo     Boolean @default(true)
 
   oficinas                  ProfessorAtividade[]  @relation("ProfessorVinculo")
   presencasRegistradas      Presenca[]            @relation("PresencaRegistradaPor")
@@ -69,7 +69,7 @@ model Usuario {
 // Turmas, crianças e responsáveis 
 
 model Turma {
-  id       Int       @id @default(autoincrement())
+  id       String    @id @default(uuid())
   nome     String
   periodo  Periodo
   ativa    Boolean   @default(true)
@@ -82,7 +82,7 @@ model Turma {
 }
 
 model Crianca {
-  id             Int      @id @default(autoincrement())
+  id             String   @id @default(uuid())
   nome           String
   dataNascimento DateTime @db.Date
   ativo          Boolean  @default(true)
@@ -91,8 +91,8 @@ model Crianca {
   consentimentoLgpd     Boolean   @default(false)
   consentimentoLgpdData DateTime?
 
-  turmaId Int
-  turma   Turma @relation(fields: [turmaId], references: [id])
+  turmaId String
+  turma   Turma  @relation(fields: [turmaId], references: [id])
 
   responsaveis          CriancaResponsavel[]
   matriculas            MatriculaAtividade[]
@@ -110,7 +110,7 @@ model Crianca {
 }
 
 model Responsavel {
-  id       Int     @id @default(autoincrement())
+  id       String  @id @default(uuid())
   nome     String
   celular  String
   email    String?
@@ -129,16 +129,16 @@ model Responsavel {
 // "principal" define quem é o contato preferencial; "autorizadoBuscar"
 // e "contatoEmergencia" ajudam o professor a achar rápido quem chamar.
 model CriancaResponsavel {
-  id                Int        @id @default(autoincrement())
+  id                String     @id @default(uuid())
   parentesco        Parentesco
   principal         Boolean    @default(false)
   contatoEmergencia Boolean    @default(false)
   autorizadoBuscar  Boolean    @default(true)
 
-  criancaId Int
+  criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
-  responsavelId Int
+  responsavelId String
   responsavel   Responsavel @relation(fields: [responsavelId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
@@ -152,7 +152,7 @@ model CriancaResponsavel {
 
 // Catálogo dinâmico: criar/renomear/desativar oficinas não exige migration.
 model Atividade {
-  id        Int     @id @default(autoincrement())
+  id        String  @id @default(uuid())
   nome      String  @unique
   slug      String  @unique // ex.: "judo", "reforco-pedagogico"
   descricao String? @db.Text
@@ -173,12 +173,12 @@ model Atividade {
 // pode ter vários professores. O backend só permite registrar presença
 // e observações nas oficinas em que o professor estiver vinculado.
 model ProfessorAtividade {
-  id Int @id @default(autoincrement())
+  id String @id @default(uuid())
 
-  professorId Int
+  professorId String
   professor   Usuario @relation("ProfessorVinculo", fields: [professorId], references: [id], onDelete: Cascade)
 
-  atividadeId Int
+  atividadeId String
   atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())
@@ -190,18 +190,18 @@ model ProfessorAtividade {
 
 // Matrícula da criança na oficina, com histórico de período e de quem alterou.
 model MatriculaAtividade {
-  id         Int                @id @default(autoincrement())
-  status     StatusParticipacao @default(ATIVA)
-  inicioEm   DateTime           @default(now()) @db.Date
-  encerradaEm DateTime?         @db.Date
+  id          String             @id @default(uuid())
+  status      StatusParticipacao @default(ATIVA)
+  inicioEm    DateTime           @default(now()) @db.Date
+  encerradaEm DateTime?          @db.Date
 
-  criancaId Int
+  criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
-  atividadeId Int
+  atividadeId String
   atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
 
-  alteradoPorId Int?
+  alteradoPorId String?
   alteradoPor   Usuario? @relation("MatriculaAlteradaPor", fields: [alteradoPorId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
@@ -216,17 +216,17 @@ model MatriculaAtividade {
 
 // Um registro por criança, por oficina, por dia (@db.Date evita problemas de fuso/hora).
 model Presenca {
-  id       Int      @id @default(autoincrement())
+  id       String   @id @default(uuid())
   data     DateTime @db.Date
   presente Boolean
 
-  criancaId Int
+  criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
-  atividadeId Int
+  atividadeId String
   atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
 
-  registradaPorId Int?
+  registradaPorId String?
   registradaPor   Usuario? @relation("PresencaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
 
   justificativa Justificativa?
@@ -240,17 +240,17 @@ model Presenca {
 }
 
 model Justificativa {
-  id     Int                 @id @default(autoincrement())
+  id     String              @id @default(uuid())
   motivo String              @db.Text
   status StatusJustificativa @default(PENDENTE)
 
-  presencaId Int      @unique
+  presencaId String   @unique
   presenca   Presenca @relation(fields: [presencaId], references: [id], onDelete: Cascade)
 
-  registradaPorId Int?
+  registradaPorId String?
   registradaPor   Usuario? @relation("JustificativaRegistradaPor", fields: [registradaPorId], references: [id], onDelete: SetNull)
 
-  avaliadaPorId Int?
+  avaliadaPorId String?
   avaliadaPor   Usuario?  @relation("JustificativaAvaliadaPor", fields: [avaliadaPorId], references: [id], onDelete: SetNull)
   avaliadaEm    DateTime?
 
@@ -266,18 +266,18 @@ model Justificativa {
 // Relatório individual do aluno em cada oficina: nota opcional (0–10)
 // e observação de comportamento/evolução. Base do histórico do aluno.
 model RegistroAula {
-  id         Int      @id @default(autoincrement())
+  id         String   @id @default(uuid())
   data       DateTime @db.Date
   nota       Decimal? @db.Decimal(3, 1)
   observacao String?  @db.Text
 
-  criancaId Int
+  criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
-  atividadeId Int
+  atividadeId String
   atividade   Atividade @relation(fields: [atividadeId], references: [id], onDelete: Cascade)
 
-  professorId Int?
+  professorId String?
   professor   Usuario? @relation("RegistroAulaProfessor", fields: [professorId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
@@ -292,15 +292,15 @@ model RegistroAula {
 // Saúde / nutrição (COORDENADOR e ADMIN)
 
 model RegistroNutricional {
-  id      Int      @id @default(autoincrement())
+  id      String   @id @default(uuid())
   data    DateTime @db.Date
   pesoKg  Decimal  @db.Decimal(5, 2)
   alturaM Decimal  @db.Decimal(3, 2)
 
-  criancaId Int
+  criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
-  registradoPorId Int?
+  registradoPorId String?
   registradoPor   Usuario? @relation("RegistroNutricionalRegistradoPor", fields: [registradoPorId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
@@ -310,15 +310,15 @@ model RegistroNutricional {
 }
 
 model AlertaNutricional {
-  id        Int       @id @default(autoincrement())
-  descricao String    @db.Text
-  resolvido Boolean   @default(false)
+  id          String    @id @default(uuid())
+  descricao   String    @db.Text
+  resolvido   Boolean   @default(false)
   resolvidoEm DateTime?
 
-  resolvidoPorId Int?
+  resolvidoPorId String?
   resolvidoPor   Usuario? @relation("AlertaResolvidoPor", fields: [resolvidoPorId], references: [id], onDelete: SetNull)
 
-  criancaId Int
+  criancaId String
   crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Cascade)
 
   createdAt DateTime @default(now())

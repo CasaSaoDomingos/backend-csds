@@ -1,6 +1,9 @@
-import { AppError } from "../errors/AppError";
-import { prisma } from "../lib/prisma";
+import { PrismaClient } from "@prisma/client"
+import { AppError } from "../middlewares/error.middleware";
 import bcrypt from "bcrypt"
+
+
+const prisma = new PrismaClient()
 
 export interface CreateUserData {
     nome: string
@@ -18,7 +21,7 @@ export interface UpdateUserData {
 
 export class UserService {
     public async getAllUsers() {
-        return await prisma.user.findMany({
+        return await prisma.usuario.findMany({
             select: {
                 id: true,
                 nome: true,
@@ -31,7 +34,7 @@ export class UserService {
     }
 
     public async getUserById(id: string) {
-        const user = await prisma.user.findUnique({
+        const user = await prisma.usuario.findUnique({
             where: { id },
             select: {
                 id: true,
@@ -64,7 +67,7 @@ export class UserService {
 
         const role = data.role === "ADMIN" ? "ADMIN" : data.role === "COORDENADOR" ? "COORDENADOR" : "PROFESSOR"
 
-         const existingUser = await prisma.user.findUnique({
+         const existingUser = await prisma.usuario.findUnique({
             where: {email: data.email}
          })
 
@@ -81,7 +84,7 @@ export class UserService {
             role: role
          }
 
-         return await prisma.user.create({
+         return await prisma.usuario.create({
             data: createPayload,
             select: {
                 id: true,
@@ -99,7 +102,7 @@ export class UserService {
             throw new AppError("Você não possui autorização para isto.", 403)
         }
 
-        const userExists = await prisma.user.findUnique({
+        const userExists = await prisma.usuario.findUnique({
             where: { id }
         })
 
@@ -108,7 +111,7 @@ export class UserService {
         }
 
         if (data.email && data.email !== userExists.email) {
-            const emailTaken = await prisma.user.findUnique({
+            const emailTaken = await prisma.usuario.findUnique({
                 where: { email: data.email }
             })
 
@@ -132,7 +135,7 @@ export class UserService {
             updatePayload.senha = await bcrypt.hash(data.senha, 10)
         }
 
-        return await prisma.user.update({
+        return await prisma.usuario.update({
             where: { id },
             data: updatePayload,
             select: {
@@ -147,7 +150,7 @@ export class UserService {
     }
 
     public async deleteUser(id: string) {
-        const userExists = await prisma.user.findUnique({
+        const userExists = await prisma.usuario.findUnique({
             where: { id }
         })
 
@@ -155,7 +158,7 @@ export class UserService {
             throw new AppError("Usuário não encontrado.", 404)
         }
 
-        await prisma.user.delete({
+        await prisma.usuario.delete({
             where: { id }
         })
 
