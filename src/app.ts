@@ -1,14 +1,14 @@
 import express from "express";
 import cors from "cors";
 import routes from "./routes/index";
-import { errorHandler } from "./middlewares/errorHandler";
+import { errorHandler } from "./middlewares/error.middleware";
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
 
-app.use(routes);          // todas as rotas passam por aqui
+app.use(routes);          
 
 app.use(errorHandler);    // sempre por último
 
