@@ -1,167 +1,176 @@
-import { PrismaClient } from "@prisma/client"
-import { AppError } from "../middlewares/error.middleware";
 import bcrypt from "bcrypt"
+import { prisma } from "../lib/prisma"
+import { AppError } from "../middlewares/error.middleware"
+import { AuthUser, Role } from "../middlewares/auth.middleware"
+import { BCRYPT_COST } from "./auth.service"
 
-
-const prisma = new PrismaClient()
+const ROLES: Role[] = ["PROFESSOR", "COORDENADOR", "ADMIN"]
+const MIN_SENHA = 6
 
 export interface CreateUserData {
-    nome: string
-    email: string
-    senha: string
-    role?: string
+  nome: string
+  email: string
+  senha: string
+  role?: string
 }
 
 export interface UpdateUserData {
-    nome?: string
-    email?: string
-    senha?: string
-    role?: string
+  nome?: string
+  email?: string
+  senha?: string
+  senhaAtual?: string
+  role?: string
+  ativo?: boolean
+}
+
+const usuarioSelect = {
+  id: true,
+  nome: true,
+  email: true,
+  role: true,
+  ativo: true,
+  createdAt: true,
+  updatedAt: true,
+}
+
+const normalizeEmail = (email: unknown): string => {
+  if (typeof email !== "string" || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    throw new AppError("É necessário um endereço de e-mail válido.", 400)
+  }
+  return email.trim().toLowerCase()
+}
+
+const validateNome = (nome: unknown): string => {
+  if (typeof nome !== "string" || nome.trim().length < 2) {
+    throw new AppError("O nome deve ter pelo menos 2 caracteres.", 400)
+  }
+  return nome.trim()
+}
+
+const validateSenha = (senha: unknown): string => {
+  if (typeof senha !== "string" || senha.length < MIN_SENHA) {
+    throw new AppError(`A senha deve conter pelo menos ${MIN_SENHA} caracteres.`, 400)
+  }
+  if (senha.length > 72) {
+    // bcrypt ignora tudo depois de 72 bytes
+    throw new AppError("A senha deve ter no máximo 72 caracteres.", 400)
+  }
+  return senha
+}
+
+const validateRole = (role: unknown): Role => {
+  if (typeof role !== "string" || !ROLES.includes(role as Role)) {
+    throw new AppError(`Role inválida. Use: ${ROLES.join(", ")}.`, 400)
+  }
+  return role as Role
 }
 
 export class UserService {
-    public async getAllUsers() {
-        return await prisma.usuario.findMany({
-            select: {
-                id: true,
-                nome: true,
-                role: true,
-                createdAt: true,
-                updatedAt: true
-            },
-            orderBy: { createdAt: "desc" }
-        })
+  public async getAllUsers() {
+    return prisma.usuario.findMany({ select: usuarioSelect, orderBy: { createdAt: "desc" } })
+  }
+
+  public async getUserById(id: string) {
+    const user = await prisma.usuario.findUnique({ where: { id }, select: usuarioSelect })
+    if (!user) {
+      throw new AppError("Usuário não encontrado.", 404)
+    }
+    return user
+  }
+
+  public async createUser(data: CreateUserData) {
+    const nome = validateNome(data?.nome)
+    const email = normalizeEmail(data?.email)
+    const senha = validateSenha(data?.senha)
+    const role = data.role === undefined ? "PROFESSOR" : validateRole(data.role)
+
+    if (await prisma.usuario.findUnique({ where: { email } })) {
+      throw new AppError("Já existe um usuário com este email.", 400)
     }
 
-    public async getUserById(id: string) {
-        const user = await prisma.usuario.findUnique({
-            where: { id },
-            select: {
-                id: true,
-                nome: true,
-                role: true,
-                createdAt: true,
-                updatedAt: true
-            }
-        })
+    const senhaHash = await bcrypt.hash(senha, BCRYPT_COST)
 
-        if (!user) {
-            throw new AppError("Usuário não encontrado", 404)
-        }
+    return prisma.usuario.create({
+      data: { nome, email, senhaHash, role },
+      select: usuarioSelect,
+    })
+  }
 
-        return
+  public async updateUser(actor: AuthUser, id: string, data: UpdateUserData) {
+    const isAdmin = actor.role === "ADMIN"
+    const isSelf = actor.id === id
+
+    if (!isAdmin && !isSelf) {
+      throw new AppError("Você não possui autorização para isto.", 403)
     }
 
-    public async CreatedUser(data: CreateUserData) {
-        if (!data.nome || data.nome.trim().length < 2) {
-            throw new AppError("O nome deve ter pelo menos 2 caracteres.", 400)
-        }
-
-        if (!data.email || !data.email.includes("@")) {
-            throw new AppError("É necessário um endereço de e-mail válido.", 400)
-        }
-
-        if (!data.senha || data.senha.length < 6) {
-            throw new AppError("A senha deve conter pelo menos 6 caracteres.", 400)
-        }
-
-        const role = data.role === "ADMIN" ? "ADMIN" : data.role === "COORDENADOR" ? "COORDENADOR" : "PROFESSOR"
-
-         const existingUser = await prisma.usuario.findUnique({
-            where: {email: data.email}
-         })
-
-         if (existingUser) {
-            throw new AppError("Já existe um usuário com este email.", 400)
-         }
-
-         const senhaHash = await bcrypt.hash(data.senha, 10)
-
-         const createPayload: any = {
-            nome: data.nome,
-            email: data.email,
-            senha: senhaHash,
-            role: role
-         }
-
-         return await prisma.usuario.create({
-            data: createPayload,
-            select: {
-                id: true,
-                nome: true,
-                email: true,
-                role: true,
-                createdAt: true,
-                updatedAt: true
-            }
-         })
+    // Quem não é ADMIN nunca muda role nem ativo (nem o próprio!).
+    if (!isAdmin && (data.role !== undefined || data.ativo !== undefined)) {
+      throw new AppError("Você não possui autorização para alterar role ou status.", 403)
     }
 
-    public async updateUser(userId: string, id:string, data: UpdateUserData) {
-        if (userId !== id) {
-            throw new AppError("Você não possui autorização para isto.", 403)
-        }
-
-        const userExists = await prisma.usuario.findUnique({
-            where: { id }
-        })
-
-        if (!userExists) {
-            throw new AppError("Usuário não encontrado", 404)
-        }
-
-        if (data.email && data.email !== userExists.email) {
-            const emailTaken = await prisma.usuario.findUnique({
-                where: { email: data.email }
-            })
-
-            if (emailTaken) {
-                throw new AppError("Já existe um usuário com esse e-mail.", 400)
-            }
-        }
-
-        const updatePayload: Record<string, any> = {}
-
-        if (data.nome !== undefined) updatePayload.nome = data.nome
-        if (data.email !== undefined) updatePayload.email = data.email
-        if (data.role !== undefined) {
-            updatePayload.role = data.role === "ADMIN" ? "ADMIN" : data.role === "COORDENADOR" ? "COORDENADOR" : "PROFESSOR"
-        }
-
-        if (data.senha) {
-            if (data.senha.length < 6) {
-                throw new AppError("A senha deve conter pelo menos 6 caracteres.", 400)
-            }
-            updatePayload.senha = await bcrypt.hash(data.senha, 10)
-        }
-
-        return await prisma.usuario.update({
-            where: { id },
-            data: updatePayload,
-            select: {
-                id: true,
-                nome: true,
-                email: true,
-                role: true,
-                createdAt: true,
-                updatedAt: true
-            }
-        })
+    const userExists = await prisma.usuario.findUnique({ where: { id } })
+    if (!userExists) {
+      throw new AppError("Usuário não encontrado.", 404)
     }
 
-    public async deleteUser(id: string) {
-        const userExists = await prisma.usuario.findUnique({
-            where: { id }
-        })
+    const payload: Record<string, unknown> = {}
 
-        if (!userExists) {
-            throw new AppError("Usuário não encontrado.", 404)
+    if (data.nome !== undefined) payload.nome = validateNome(data.nome)
+
+    if (data.email !== undefined) {
+      const email = normalizeEmail(data.email)
+      if (email !== userExists.email) {
+        if (await prisma.usuario.findUnique({ where: { email } })) {
+          throw new AppError("Já existe um usuário com esse e-mail.", 400)
         }
-
-        await prisma.usuario.delete({
-            where: { id }
-        })
-
-        return {message: "Usuário deletado com sucesso."}
+        payload.email = email
+      }
     }
+
+    if (data.role !== undefined) {
+      const role = validateRole(data.role)
+      if (isSelf && role !== "ADMIN") {
+        throw new AppError("Você não pode remover sua própria permissão de ADMIN.", 400)
+      }
+      payload.role = role
+    }
+
+    if (data.ativo !== undefined) {
+      if (typeof data.ativo !== "boolean") {
+        throw new AppError("O campo 'ativo' deve ser booleano.", 400)
+      }
+      if (isSelf && data.ativo === false) {
+        throw new AppError("Você não pode desativar a própria conta.", 400)
+      }
+      payload.ativo = data.ativo
+    }
+
+    if (data.senha !== undefined) {
+      // Trocar a própria senha exige a senha atual (token roubado não basta).
+      if (isSelf) {
+        if (typeof data.senhaAtual !== "string" || !(await bcrypt.compare(data.senhaAtual, userExists.senhaHash))) {
+          throw new AppError("Senha atual incorreta.", 403)
+        }
+      }
+      payload.senhaHash = await bcrypt.hash(validateSenha(data.senha), BCRYPT_COST)
+    }
+
+    return prisma.usuario.update({ where: { id }, data: payload, select: usuarioSelect })
+  }
+
+  // O schema pede para não apagar usuários (histórico de aulas/presenças): desativa.
+  public async deactivateUser(actor: AuthUser, id: string) {
+    if (actor.id === id) {
+      throw new AppError("Você não pode desativar a própria conta.", 400)
+    }
+
+    const userExists = await prisma.usuario.findUnique({ where: { id } })
+    if (!userExists) {
+      throw new AppError("Usuário não encontrado.", 404)
+    }
+
+    await prisma.usuario.update({ where: { id }, data: { ativo: false } })
+    return { message: "Usuário desativado com sucesso." }
+  }
 }
