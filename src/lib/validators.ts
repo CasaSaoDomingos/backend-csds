@@ -42,7 +42,7 @@ export const parseBooleanQuery = (value: unknown, label: string): boolean | unde
   throw new AppError(`O filtro '${label}' deve ser true ou false.`, 400)
 }
 
-// converte texto pra lowercase e remove acentos, espaços e caracteres especiais, pra usar em URLs
+// "Judô Infantil" -> "judo-infantil"
 export const slugify = (text: string): string =>
   text
     .normalize("NFD")
@@ -50,3 +50,69 @@ export const slugify = (text: string): string =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "")
+
+// Id (uuid) vindo do corpo da requisição.
+export const validateRequiredId = (value: unknown, label: string): string => {
+  if (typeof value !== "string" || value.trim().length === 0 || value.trim().length > 36) {
+    throw new AppError(`O campo '${label}' é obrigatório.`, 400)
+  }
+  return value.trim()
+}
+
+export const validateEnum = <T extends string>(value: unknown, allowed: readonly T[], label: string): T => {
+  if (typeof value !== "string" || !allowed.includes(value as T)) {
+    throw new AppError(`Valor inválido para '${label}'. Use: ${allowed.join(", ")}.`, 400)
+  }
+  return value as T
+}
+
+const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+// Opcional: undefined/null/"" viram null (limpa o campo).
+export const validateOptionalEmail = (value: unknown, label = "O e-mail"): string | null => {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "string") {
+    throw new AppError(`${label} deve ser um texto.`, 400)
+  }
+  const email = value.trim().toLowerCase()
+  if (email.length === 0) return null
+  if (email.length > 191 || !EMAIL_REGEX.test(email)) {
+    throw new AppError(`${label} informado é inválido.`, 400)
+  }
+  return email
+}
+
+// Guarda só os dígitos (DDD + número): o front formata na exibição.
+export const validateCelular = (value: unknown): string => {
+  const digits = typeof value === "string" ? value.replace(/\D/g, "") : ""
+  if (digits.length < 10 || digits.length > 11) {
+    throw new AppError("O celular deve ter 10 ou 11 dígitos (com DDD).", 400)
+  }
+  return digits
+}
+
+// "2015-03-10" -> Date em UTC (coluna @db.Date, sem horário).
+export const validateDateOnly = (value: unknown, label: string): Date => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    throw new AppError(`${label} deve estar no formato AAAA-MM-DD.`, 400)
+  }
+  const date = new Date(`${value}T00:00:00.000Z`)
+  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+    throw new AppError(`${label} é uma data inválida.`, 400)
+  }
+  return date
+}
+
+// Filtro de texto vindo da query string (?q=ana). Ausente ou vazio = sem filtro.
+export const parseStringQuery = (value: unknown, label: string, max = 100): string | undefined => {
+  if (value === undefined) return undefined
+  if (typeof value !== "string") {
+    throw new AppError(`O filtro '${label}' deve ser um texto.`, 400)
+  }
+  const text = value.trim()
+  if (text.length === 0) return undefined
+  if (text.length > max) {
+    throw new AppError(`O filtro '${label}' deve ter no máximo ${max} caracteres.`, 400)
+  }
+  return text
+}
