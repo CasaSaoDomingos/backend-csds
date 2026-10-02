@@ -1,0 +1,106 @@
+import { prisma } from "../lib/prisma"
+import { AppError } from "../middlewares/error.middleware"
+import {
+  parseBooleanQuery,
+  slugify,
+  validateBoolean,
+  validateOptionalText,
+  validateText,
+} from "../lib/validators"
+
+export interface CreateOficinaData {
+  nome: string
+  descricao?: string | null
+}
+
+export interface UpdateOficinaData {
+  nome?: string
+  descricao?: string | null
+  ativa?: boolean
+}
+
+const oficinaSelect = {
+  id: true,
+  nome: true,
+  slug: true,
+  descricao: true,
+  ativa: true,
+  createdAt: true,
+  updatedAt: true,
+}
+
+export class OficinaService {
+  public async getAllOficinas(query: { ativa?: unknown } = {}) {
+    const ativa = parseBooleanQuery(query.ativa, "ativa")
+    return prisma.oficina.findMany({
+      where: ativa === undefined ? undefined : { ativa },
+      select: oficinaSelect,
+      orderBy: { nome: "asc" },
+    })
+  }
+
+  public async getOficinaById(id: string) {
+    const oficina = await prisma.oficina.findUnique({ where: { id }, select: oficinaSelect })
+    if (!oficina) {
+      throw new AppError("Oficina não encontrada.", 404)
+    }
+    return oficina
+  }
+
+  public async createOficina(data: CreateOficinaData) {
+    const nome = validateText(data?.nome, "O nome da oficina", 2, 100)
+    const descricao = validateOptionalText(data?.descricao, "A descrição")
+    const slug = slugify(nome)
+
+    if (!slug) {
+      throw new AppError("O nome da oficina deve conter letras ou números.", 400)
+    }
+
+    if (await prisma.oficina.findFirst({ where: { OR: [{ nome }, { slug }] } })) {
+      throw new AppError("Já existe uma oficina com este nome.", 400)
+    }
+
+    return prisma.oficina.create({ data: { nome, slug, descricao }, select: oficinaSelect })
+  }
+
+  // O slug é identificador estável: não muda quando a oficina é renomeada.
+  public async updateOficina(id: string, data: UpdateOficinaData) {
+    const oficinaExists = await prisma.oficina.findUnique({ where: { id } })
+    if (!oficinaExists) {
+      throw new AppError("Oficina não encontrada.", 404)
+    }
+
+    const payload: Record<string, unknown> = {}
+
+    if (data?.nome !== undefined) {
+      const nome = validateText(data.nome, "O nome da oficina", 2, 100)
+      if (nome !== oficinaExists.nome) {
+        if (await prisma.oficina.findUnique({ where: { nome } })) {
+          throw new AppError("Já existe uma oficina com este nome.", 400)
+        }
+        payload.nome = nome
+      }
+    }
+
+    if (data?.descricao !== undefined) {
+      payload.descricao = validateOptionalText(data.descricao, "A descrição")
+    }
+
+    if (data?.ativa !== undefined) {
+      payload.ativa = validateBoolean(data.ativa, "ativa")
+    }
+
+    return prisma.oficina.update({ where: { id }, data: payload, select: oficinaSelect })
+  }
+
+  // O schema pede ativa = false para "remover" (preserva matrículas e histórico).
+  public async deactivateOficina(id: string) {
+    const oficinaExists = await prisma.oficina.findUnique({ where: { id } })
+    if (!oficinaExists) {
+      throw new AppError("Oficina não encontrada.", 404)
+    }
+
+    await prisma.oficina.update({ where: { id }, data: { ativa: false } })
+    return { message: "Oficina desativada com sucesso." }
+  }
+}
