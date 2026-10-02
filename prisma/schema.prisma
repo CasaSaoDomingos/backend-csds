@@ -216,7 +216,7 @@ model Oficina {
 model MatriculaOficina {
   id          String             @id @default(uuid())
   status      StatusParticipacao @default(ATIVA)
-  inicioEm    DateTime           @default(now()) @db.Date
+  inicioEm    DateTime           @default(dbgenerated("(CURDATE())")) @db.Date
   encerradaEm DateTime?          @db.Date
 
   criancaId String

@@ -18,11 +18,11 @@ CREATE TABLE `usuarios` (
 CREATE TABLE `turmas` (
     `id` VARCHAR(191) NOT NULL,
     `nome` VARCHAR(191) NOT NULL,
-    `periodo` ENUM('MANHA', 'TARDE') NOT NULL,
     `ativa` BOOLEAN NOT NULL DEFAULT true,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
+    UNIQUE INDEX `turmas_nome_key`(`nome`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -34,12 +34,26 @@ CREATE TABLE `criancas` (
     `ativo` BOOLEAN NOT NULL DEFAULT true,
     `consentimentoLgpd` BOOLEAN NOT NULL DEFAULT false,
     `consentimentoLgpdData` DATETIME(3) NULL,
-    `turmaId` VARCHAR(191) NOT NULL,
+    `turmaId` VARCHAR(191) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
     INDEX `criancas_turmaId_idx`(`turmaId`),
     INDEX `criancas_nome_idx`(`nome`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `transferencias_turma` (
+    `id` VARCHAR(191) NOT NULL,
+    `motivo` TEXT NULL,
+    `criancaId` VARCHAR(191) NOT NULL,
+    `deTurmaId` VARCHAR(191) NULL,
+    `paraTurmaId` VARCHAR(191) NULL,
+    `alteradoPorId` VARCHAR(191) NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    INDEX `transferencias_turma_criancaId_createdAt_idx`(`criancaId`, `createdAt`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -74,7 +88,7 @@ CREATE TABLE `criancas_responsaveis` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
-CREATE TABLE `atividades` (
+CREATE TABLE `oficinas` (
     `id` VARCHAR(191) NOT NULL,
     `nome` VARCHAR(191) NOT NULL,
     `slug` VARCHAR(191) NOT NULL,
@@ -83,53 +97,114 @@ CREATE TABLE `atividades` (
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
-    UNIQUE INDEX `atividades_nome_key`(`nome`),
-    UNIQUE INDEX `atividades_slug_key`(`slug`),
+    UNIQUE INDEX `oficinas_nome_key`(`nome`),
+    UNIQUE INDEX `oficinas_slug_key`(`slug`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
-CREATE TABLE `professores_atividades` (
-    `id` VARCHAR(191) NOT NULL,
-    `professorId` VARCHAR(191) NOT NULL,
-    `atividadeId` VARCHAR(191) NOT NULL,
-    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-
-    INDEX `professores_atividades_atividadeId_idx`(`atividadeId`),
-    UNIQUE INDEX `professores_atividades_professorId_atividadeId_key`(`professorId`, `atividadeId`),
-    PRIMARY KEY (`id`)
-) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
--- CreateTable
-CREATE TABLE `matriculas_atividades` (
+CREATE TABLE `matriculas_oficinas` (
     `id` VARCHAR(191) NOT NULL,
     `status` ENUM('ATIVA', 'PAUSADA', 'ENCERRADA') NOT NULL DEFAULT 'ATIVA',
-    `inicioEm` DATE NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    `inicioEm` DATE NOT NULL DEFAULT (CURDATE()),
     `encerradaEm` DATE NULL,
     `criancaId` VARCHAR(191) NOT NULL,
-    `atividadeId` VARCHAR(191) NOT NULL,
+    `oficinaId` VARCHAR(191) NOT NULL,
     `alteradoPorId` VARCHAR(191) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
-    INDEX `matriculas_atividades_atividadeId_status_idx`(`atividadeId`, `status`),
-    UNIQUE INDEX `matriculas_atividades_criancaId_atividadeId_key`(`criancaId`, `atividadeId`),
+    INDEX `matriculas_oficinas_oficinaId_status_idx`(`oficinaId`, `status`),
+    UNIQUE INDEX `matriculas_oficinas_criancaId_oficinaId_key`(`criancaId`, `oficinaId`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `horarios_recorrentes` (
+    `id` VARCHAR(191) NOT NULL,
+    `diaSemana` INTEGER NOT NULL,
+    `horaInicio` VARCHAR(5) NOT NULL,
+    `horaFim` VARCHAR(5) NOT NULL,
+    `vigenteDe` DATE NOT NULL,
+    `vigenteAte` DATE NULL,
+    `ativo` BOOLEAN NOT NULL DEFAULT true,
+    `oficinaId` VARCHAR(191) NOT NULL,
+    `turmaId` VARCHAR(191) NOT NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updatedAt` DATETIME(3) NOT NULL,
+
+    INDEX `horarios_recorrentes_oficinaId_idx`(`oficinaId`),
+    INDEX `horarios_recorrentes_turmaId_diaSemana_idx`(`turmaId`, `diaSemana`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `horarios_professores` (
+    `id` VARCHAR(191) NOT NULL,
+    `horarioId` VARCHAR(191) NOT NULL,
+    `professorId` VARCHAR(191) NOT NULL,
+
+    INDEX `horarios_professores_professorId_idx`(`professorId`),
+    UNIQUE INDEX `horarios_professores_horarioId_professorId_key`(`horarioId`, `professorId`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `dias_nao_letivos` (
+    `id` VARCHAR(191) NOT NULL,
+    `data` DATE NOT NULL,
+    `descricao` VARCHAR(191) NOT NULL,
+    `turmaId` VARCHAR(191) NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+
+    INDEX `dias_nao_letivos_data_idx`(`data`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `sessoes_oficina` (
+    `id` VARCHAR(191) NOT NULL,
+    `data` DATE NOT NULL,
+    `horaInicio` VARCHAR(5) NOT NULL,
+    `horaFim` VARCHAR(5) NOT NULL,
+    `status` ENUM('AGENDADA', 'REALIZADA', 'CANCELADA') NOT NULL DEFAULT 'AGENDADA',
+    `observacao` TEXT NULL,
+    `oficinaId` VARCHAR(191) NOT NULL,
+    `turmaId` VARCHAR(191) NOT NULL,
+    `horarioRecorrenteId` VARCHAR(191) NULL,
+    `criadaPorId` VARCHAR(191) NULL,
+    `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+    `updatedAt` DATETIME(3) NOT NULL,
+
+    INDEX `sessoes_oficina_data_turmaId_idx`(`data`, `turmaId`),
+    INDEX `sessoes_oficina_oficinaId_data_idx`(`oficinaId`, `data`),
+    UNIQUE INDEX `sessoes_oficina_horarioRecorrenteId_data_key`(`horarioRecorrenteId`, `data`),
+    PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+
+-- CreateTable
+CREATE TABLE `sessoes_professores` (
+    `id` VARCHAR(191) NOT NULL,
+    `sessaoId` VARCHAR(191) NOT NULL,
+    `professorId` VARCHAR(191) NOT NULL,
+
+    INDEX `sessoes_professores_professorId_idx`(`professorId`),
+    UNIQUE INDEX `sessoes_professores_sessaoId_professorId_key`(`sessaoId`, `professorId`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- CreateTable
 CREATE TABLE `presencas` (
     `id` VARCHAR(191) NOT NULL,
-    `data` DATE NOT NULL,
-    `presente` BOOLEAN NOT NULL,
+    `status` ENUM('PENDENTE', 'PRESENTE', 'FALTOU') NOT NULL DEFAULT 'PENDENTE',
+    `sessaoId` VARCHAR(191) NOT NULL,
     `criancaId` VARCHAR(191) NOT NULL,
-    `atividadeId` VARCHAR(191) NOT NULL,
     `registradaPorId` VARCHAR(191) NULL,
+    `registradaEm` DATETIME(3) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
 
-    INDEX `presencas_atividadeId_data_idx`(`atividadeId`, `data`),
-    INDEX `presencas_data_idx`(`data`),
-    UNIQUE INDEX `presencas_criancaId_atividadeId_data_key`(`criancaId`, `atividadeId`, `data`),
+    INDEX `presencas_sessaoId_status_idx`(`sessaoId`, `status`),
+    UNIQUE INDEX `presencas_criancaId_sessaoId_key`(`criancaId`, `sessaoId`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -157,14 +232,16 @@ CREATE TABLE `registros_aula` (
     `nota` DECIMAL(3, 1) NULL,
     `observacao` TEXT NULL,
     `criancaId` VARCHAR(191) NOT NULL,
-    `atividadeId` VARCHAR(191) NOT NULL,
+    `oficinaId` VARCHAR(191) NOT NULL,
+    `sessaoId` VARCHAR(191) NULL,
     `professorId` VARCHAR(191) NULL,
     `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
     `updatedAt` DATETIME(3) NOT NULL,
 
     INDEX `registros_aula_criancaId_data_idx`(`criancaId`, `data`),
-    INDEX `registros_aula_atividadeId_data_idx`(`atividadeId`, `data`),
+    INDEX `registros_aula_oficinaId_data_idx`(`oficinaId`, `data`),
     INDEX `registros_aula_professorId_idx`(`professorId`),
+    INDEX `registros_aula_sessaoId_idx`(`sessaoId`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
@@ -197,7 +274,19 @@ CREATE TABLE `alertas_nutricionais` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 -- AddForeignKey
-ALTER TABLE `criancas` ADD CONSTRAINT `criancas_turmaId_fkey` FOREIGN KEY (`turmaId`) REFERENCES `turmas`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE `criancas` ADD CONSTRAINT `criancas_turmaId_fkey` FOREIGN KEY (`turmaId`) REFERENCES `turmas`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `transferencias_turma` ADD CONSTRAINT `transferencias_turma_criancaId_fkey` FOREIGN KEY (`criancaId`) REFERENCES `criancas`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `transferencias_turma` ADD CONSTRAINT `transferencias_turma_deTurmaId_fkey` FOREIGN KEY (`deTurmaId`) REFERENCES `turmas`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `transferencias_turma` ADD CONSTRAINT `transferencias_turma_paraTurmaId_fkey` FOREIGN KEY (`paraTurmaId`) REFERENCES `turmas`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `transferencias_turma` ADD CONSTRAINT `transferencias_turma_alteradoPorId_fkey` FOREIGN KEY (`alteradoPorId`) REFERENCES `usuarios`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `criancas_responsaveis` ADD CONSTRAINT `criancas_responsaveis_criancaId_fkey` FOREIGN KEY (`criancaId`) REFERENCES `criancas`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
@@ -206,25 +295,52 @@ ALTER TABLE `criancas_responsaveis` ADD CONSTRAINT `criancas_responsaveis_crianc
 ALTER TABLE `criancas_responsaveis` ADD CONSTRAINT `criancas_responsaveis_responsavelId_fkey` FOREIGN KEY (`responsavelId`) REFERENCES `responsaveis`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `professores_atividades` ADD CONSTRAINT `professores_atividades_professorId_fkey` FOREIGN KEY (`professorId`) REFERENCES `usuarios`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `matriculas_oficinas` ADD CONSTRAINT `matriculas_oficinas_criancaId_fkey` FOREIGN KEY (`criancaId`) REFERENCES `criancas`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `professores_atividades` ADD CONSTRAINT `professores_atividades_atividadeId_fkey` FOREIGN KEY (`atividadeId`) REFERENCES `atividades`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `matriculas_oficinas` ADD CONSTRAINT `matriculas_oficinas_oficinaId_fkey` FOREIGN KEY (`oficinaId`) REFERENCES `oficinas`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `matriculas_atividades` ADD CONSTRAINT `matriculas_atividades_criancaId_fkey` FOREIGN KEY (`criancaId`) REFERENCES `criancas`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `matriculas_oficinas` ADD CONSTRAINT `matriculas_oficinas_alteradoPorId_fkey` FOREIGN KEY (`alteradoPorId`) REFERENCES `usuarios`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `matriculas_atividades` ADD CONSTRAINT `matriculas_atividades_atividadeId_fkey` FOREIGN KEY (`atividadeId`) REFERENCES `atividades`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `horarios_recorrentes` ADD CONSTRAINT `horarios_recorrentes_oficinaId_fkey` FOREIGN KEY (`oficinaId`) REFERENCES `oficinas`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `matriculas_atividades` ADD CONSTRAINT `matriculas_atividades_alteradoPorId_fkey` FOREIGN KEY (`alteradoPorId`) REFERENCES `usuarios`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE `horarios_recorrentes` ADD CONSTRAINT `horarios_recorrentes_turmaId_fkey` FOREIGN KEY (`turmaId`) REFERENCES `turmas`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `horarios_professores` ADD CONSTRAINT `horarios_professores_horarioId_fkey` FOREIGN KEY (`horarioId`) REFERENCES `horarios_recorrentes`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `horarios_professores` ADD CONSTRAINT `horarios_professores_professorId_fkey` FOREIGN KEY (`professorId`) REFERENCES `usuarios`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `dias_nao_letivos` ADD CONSTRAINT `dias_nao_letivos_turmaId_fkey` FOREIGN KEY (`turmaId`) REFERENCES `turmas`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `sessoes_oficina` ADD CONSTRAINT `sessoes_oficina_oficinaId_fkey` FOREIGN KEY (`oficinaId`) REFERENCES `oficinas`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `sessoes_oficina` ADD CONSTRAINT `sessoes_oficina_turmaId_fkey` FOREIGN KEY (`turmaId`) REFERENCES `turmas`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `sessoes_oficina` ADD CONSTRAINT `sessoes_oficina_horarioRecorrenteId_fkey` FOREIGN KEY (`horarioRecorrenteId`) REFERENCES `horarios_recorrentes`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `sessoes_oficina` ADD CONSTRAINT `sessoes_oficina_criadaPorId_fkey` FOREIGN KEY (`criadaPorId`) REFERENCES `usuarios`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `sessoes_professores` ADD CONSTRAINT `sessoes_professores_sessaoId_fkey` FOREIGN KEY (`sessaoId`) REFERENCES `sessoes_oficina`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `sessoes_professores` ADD CONSTRAINT `sessoes_professores_professorId_fkey` FOREIGN KEY (`professorId`) REFERENCES `usuarios`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `presencas` ADD CONSTRAINT `presencas_sessaoId_fkey` FOREIGN KEY (`sessaoId`) REFERENCES `sessoes_oficina`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `presencas` ADD CONSTRAINT `presencas_criancaId_fkey` FOREIGN KEY (`criancaId`) REFERENCES `criancas`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
-
--- AddForeignKey
-ALTER TABLE `presencas` ADD CONSTRAINT `presencas_atividadeId_fkey` FOREIGN KEY (`atividadeId`) REFERENCES `atividades`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `presencas` ADD CONSTRAINT `presencas_registradaPorId_fkey` FOREIGN KEY (`registradaPorId`) REFERENCES `usuarios`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
@@ -242,7 +358,10 @@ ALTER TABLE `justificativas` ADD CONSTRAINT `justificativas_avaliadaPorId_fkey` 
 ALTER TABLE `registros_aula` ADD CONSTRAINT `registros_aula_criancaId_fkey` FOREIGN KEY (`criancaId`) REFERENCES `criancas`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
 
 -- AddForeignKey
-ALTER TABLE `registros_aula` ADD CONSTRAINT `registros_aula_atividadeId_fkey` FOREIGN KEY (`atividadeId`) REFERENCES `atividades`(`id`) ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE `registros_aula` ADD CONSTRAINT `registros_aula_oficinaId_fkey` FOREIGN KEY (`oficinaId`) REFERENCES `oficinas`(`id`) ON DELETE RESTRICT ON UPDATE CASCADE;
+
+-- AddForeignKey
+ALTER TABLE `registros_aula` ADD CONSTRAINT `registros_aula_sessaoId_fkey` FOREIGN KEY (`sessaoId`) REFERENCES `sessoes_oficina`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
 
 -- AddForeignKey
 ALTER TABLE `registros_aula` ADD CONSTRAINT `registros_aula_professorId_fkey` FOREIGN KEY (`professorId`) REFERENCES `usuarios`(`id`) ON DELETE SET NULL ON UPDATE CASCADE;
