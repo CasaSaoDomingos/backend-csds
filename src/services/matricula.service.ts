@@ -106,7 +106,7 @@ export class MatriculaService {
     }
 
     return prisma.matriculaOficina.create({
-      data: { criancaId, oficinaId, alteradoPorId: actor.id },
+      data: { criancaId, oficinaId, inicioEm: todayDateOnly(), alteradoPorId: actor.id },
       select: matriculaSelect,
     })
   }
