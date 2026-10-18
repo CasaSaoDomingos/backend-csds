@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "mysql"
+  provider = "postgresql"
 }
 
 // Enums
@@ -216,7 +216,7 @@ model Oficina {
 model MatriculaOficina {
   id          String             @id @default(uuid())
   status      StatusParticipacao @default(ATIVA)
-  inicioEm    DateTime           @default(dbgenerated("(CURDATE())")) @db.Date
+  inicioEm    DateTime           @default(dbgenerated("CURRENT_DATE")) @db.Date
   encerradaEm DateTime?          @db.Date
 
   criancaId String
