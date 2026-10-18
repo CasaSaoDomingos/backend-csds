@@ -116,3 +116,23 @@ export const parseStringQuery = (value: unknown, label: string, max = 100): stri
   }
   return text
 }
+
+// Lista de ids vinda do corpo (sem repetidos).
+export const validateIdList = (value: unknown, label: string, max = 20): string[] => {
+  if (!Array.isArray(value)) {
+    throw new AppError(`O campo '${label}' deve ser uma lista.`, 400)
+  }
+  if (value.length > max) {
+    throw new AppError(`O campo '${label}' aceita no máximo ${max} itens.`, 400)
+  }
+  return Array.from(new Set(value.map((item) => validateRequiredId(item, label))))
+}
+
+// Número dentro de um intervalo, arredondado para `decimals` casas.
+export const validateNumber = (value: unknown, label: string, min: number, max: number, decimals = 2): number => {
+  if (typeof value !== "number" || !Number.isFinite(value) || value < min || value > max) {
+    throw new AppError(`${label} deve ser um número entre ${min} e ${max}.`, 400)
+  }
+  const factor = 10 ** decimals
+  return Math.round(value * factor) / factor
+}
