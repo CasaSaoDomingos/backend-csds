@@ -40,7 +40,7 @@ export class ResponsavelService {
     const q = parseStringQuery(query.q, "q")
 
     const where: Prisma.ResponsavelWhereInput = {}
-    if (q) where.nome = { contains: q }
+    if (q) where.nome = { contains: q, mode: "insensitive" }
 
     const [items, total] = await prisma.$transaction([
       prisma.responsavel.findMany({ where, select: responsavelSelect, orderBy: { nome: "asc" }, skip, take }),

@@ -137,7 +137,7 @@ export class CriancaService {
     }
 
     const where: Prisma.CriancaWhereInput = {};
-    if (q) where.nome = { contains: q };
+    if (q) where.nome = { contains: q, mode: "insensitive" };
     if (turmaId) where.turmaId = turmaId;
     if (semTurma) where.turmaId = null;
     if (ativo !== undefined) where.ativo = ativo;
