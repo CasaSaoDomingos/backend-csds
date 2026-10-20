@@ -68,6 +68,16 @@ model Usuario {
   alertasResolvidos         AlertaNutricional[]   @relation("AlertaResolvidoPor")
   transferenciasTurma       TransferenciaTurma[]  @relation("TransferenciaAlteradaPor")
 
+  // Auditoria básica: quem criou a conta, quando foi criada/alterada e o último acesso.
+  criadoPorId   String?
+  criadoPor     Usuario?  @relation("UsuarioCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  contasCriadas Usuario[] @relation("UsuarioCriadoPor")
+  ultimoLoginEm DateTime?
+
+  criancasCriadas       Crianca[]        @relation("CriancaCriadaPor")
+  criancasAtualizadas   Crianca[]        @relation("CriancaAtualizadaPor")
+  historicosRegistrados HistoricoAluno[] @relation("HistoricoRegistradoPor")
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -99,12 +109,83 @@ model Turma {
 model Crianca {
   id             String   @id @default(uuid())
   nome           String
+  nomeSocial     String?
   dataNascimento DateTime @db.Date
   ativo          Boolean  @default(true)
+
+  // Período em que o aluno foi atendido (base do filtro "ano" do dashboard social).
+  dataIngresso     DateTime  @default(now()) @db.Date
+  dataDesligamento DateTime? @db.Date
 
   // LGPD: cadastro precedido de consentimento dos responsáveis legais
   consentimentoLgpd     Boolean   @default(false)
   consentimentoLgpdData DateTime?
+
+  // Dados pessoais (cpf: só dígitos). sexo: "M" | "F". corRaca: validada no backend.
+  cpf                 String? @unique @db.VarChar(11)
+  rg                  String? @db.VarChar(30)
+  nacionalidade       String? @db.VarChar(60)
+  paisOrigem          String? @db.VarChar(60)
+  sexo                String? @db.VarChar(1)
+  corRaca             String? @db.VarChar(20)
+  municipioNascimento String? @db.VarChar(100)
+  ufNascimento        String? @db.VarChar(2)
+
+  // Informações sociais
+  recebeBolsaFamilia   Boolean @default(false)
+  possuiDeficiencia    Boolean @default(false)
+  descricaoDeficiencia String? @db.Text
+
+  // Informações familiares. Obrigatório na API: nomeMae (colunas opcionais só para
+  // aceitar registros antigos, que precisam ser completados na próxima edição).
+  nomeMae            String?       @db.VarChar(150)
+  escolaridadeMaeId  String?
+  escolaridadeMae    Escolaridade? @relation("EscolaridadeMae", fields: [escolaridadeMaeId], references: [id], onDelete: SetNull)
+  profissaoMae       String?       @db.VarChar(100)
+  nomePai            String?       @db.VarChar(150)
+  escolaridadePaiId  String?
+  escolaridadePai    Escolaridade? @relation("EscolaridadePai", fields: [escolaridadePaiId], references: [id], onDelete: SetNull)
+  profissaoPai       String?       @db.VarChar(100)
+  responsavelNome    String?       @db.VarChar(150)
+  parentescoResponsavel String?    @db.VarChar(40)
+  totalPessoasCasa   Int?
+  tipoMoradiaId      String?
+  tipoMoradia        TipoMoradia?  @relation(fields: [tipoMoradiaId], references: [id], onDelete: SetNull)
+
+  // Endereço residencial (obrigatório na API: bairro e cidade)
+  rua            String? @db.VarChar(150)
+  bairro         String? @db.VarChar(100)
+  cidade         String? @db.VarChar(100)
+  uf             String? @db.VarChar(2)
+  cep            String? @db.VarChar(8)
+  telefoneCelular String? @db.VarChar(11)
+
+  // Informações educacionais
+  escolaOrigem      String? @db.VarChar(150)
+  cidadeEscola      String? @db.VarChar(100)
+  serie             String? @db.VarChar(50)
+  anoConclusao      Int?
+
+  // Informações adicionais
+  precisaTransporteEscolar Boolean @default(false)
+  pessoasAutorizadasBuscar String? @db.Text
+  irmaosGemeos             String? @db.Text
+
+  // Histórico médico
+  convenioMedico             String?  @db.VarChar(100)
+  hipertensao                Boolean  @default(false)
+  diabetes                   Boolean  @default(false)
+  asma                       Boolean  @default(false)
+  tratamentoMedico           String?  @db.Text
+  restricaoMedicamentos      String?  @db.Text
+  usoMedicamentosControlados Boolean  @default(false)
+  restricoesAlimentares      CriancaRestricaoAlimentar[]
+
+  // Auditoria: quem cadastrou, quem alterou por último e quando.
+  criadoPorId     String?
+  criadoPor       Usuario? @relation("CriancaCriadaPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  atualizadoPorId String?
+  atualizadoPor   Usuario? @relation("CriancaAtualizadaPor", fields: [atualizadoPorId], references: [id], onDelete: SetNull)
 
   // Opcional: a criança pode ser cadastrada antes de o coordenador definir a turma.
   turmaId String?
@@ -117,13 +198,83 @@ model Crianca {
   registrosNutricionais RegistroNutricional[]
   alertasNutricionais   AlertaNutricional[]
   transferenciasTurma   TransferenciaTurma[]
+  historico             HistoricoAluno[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([turmaId])
   @@index([nome])
+  @@index([bairro])
+  @@index([serie])
+  @@index([dataIngresso])
   @@map("criancas")
+}
+
+// Tabelas de domínio (sem enums: o valor pode mudar sem migration).
+// "baixa" e "precaria" alimentam o índice de vulnerabilidade social.
+model Escolaridade {
+  id    String  @id @default(uuid())
+  nome  String  @unique
+  ordem Int
+  baixa Boolean @default(false)
+
+  criancasMae Crianca[] @relation("EscolaridadeMae")
+  criancasPai Crianca[] @relation("EscolaridadePai")
+
+  @@map("escolaridades")
+}
+
+model TipoMoradia {
+  id       String  @id @default(uuid())
+  nome     String  @unique
+  precaria Boolean @default(false)
+
+  criancas Crianca[]
+
+  @@map("tipos_moradia")
+}
+
+// Tipos de restrição alimentar (lactose, glúten, ...). Criados sob demanda no cadastro.
+model RestricaoAlimentar {
+  id   String @id @default(uuid())
+  nome String @unique
+
+  criancas CriancaRestricaoAlimentar[]
+
+  @@map("restricoes_alimentares")
+}
+
+model CriancaRestricaoAlimentar {
+  criancaId   String
+  crianca     Crianca            @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+  restricaoId String
+  restricao   RestricaoAlimentar @relation(fields: [restricaoId], references: [id], onDelete: Restrict)
+
+  @@id([criancaId, restricaoId])
+  @@index([restricaoId])
+  @@map("criancas_restricoes_alimentares")
+}
+
+// Linha do tempo do aluno. NUNCA é editada nem apagada (rastreabilidade):
+// só existe criação. Correções entram como um novo registro.
+model HistoricoAluno {
+  id         String   @id @default(uuid())
+  tipo       String   @db.VarChar(80)
+  descricao  String   @db.Text
+  dataEvento DateTime @db.Date
+  automatico Boolean  @default(false)
+
+  criancaId String
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Restrict)
+
+  registradoPorId String?
+  registradoPor   Usuario? @relation("HistoricoRegistradoPor", fields: [registradoPorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([criancaId, dataEvento])
+  @@map("historico_aluno")
 }
 
 // Histórico das trocas de turma feitas pelo coordenador.
