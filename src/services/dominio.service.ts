@@ -14,14 +14,25 @@ const naturalCompare = (a: string, b: string): number => a.localeCompare(b, "pt-
 
 // Valores distintos (sem diferenciar maiúsculas) de uma coluna de texto dos alunos.
 const distinctTexto = async (campo: "serie" | "bairro"): Promise<string[]> => {
-  const rows = await prisma.crianca.findMany({
-    where: { [campo]: { not: null } },
-    select: { [campo]: true },
-    distinct: [campo],
-  })
+  const valores: (string | null)[] =
+    campo === "serie"
+      ? (
+          await prisma.crianca.findMany({
+            where: { serie: { not: null } },
+            select: { serie: true },
+            distinct: ["serie"],
+          })
+        ).map((row) => row.serie)
+      : (
+          await prisma.crianca.findMany({
+            where: { bairro: { not: null } },
+            select: { bairro: true },
+            distinct: ["bairro"],
+          })
+        ).map((row) => row.bairro)
+
   const mapa = new Map<string, string>()
-  for (const row of rows as Record<string, string | null>[]) {
-    const valor = row[campo]
+  for (const valor of valores) {
     if (valor && !mapa.has(valor.toLowerCase())) mapa.set(valor.toLowerCase(), valor)
   }
   return Array.from(mapa.values()).sort(naturalCompare)
