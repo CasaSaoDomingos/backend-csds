@@ -136,3 +136,93 @@ export const validateNumber = (value: unknown, label: string, min: number, max: 
   const factor = 10 ** decimals
   return Math.round(value * factor) / factor
 }
+
+// ---------------------------------------------------------------------------
+// Validadores da ficha cadastral (minuta). Todos os "opcionais" aceitam
+// undefined/null/"" e devolvem null, para que o PUT consiga limpar o campo.
+// ---------------------------------------------------------------------------
+
+// Remove espaços nas pontas e repetidos no meio ("  Vila   Nova " -> "Vila Nova").
+export const normalizeSpaces = (text: string): string => text.trim().replace(/\s+/g, " ")
+
+export const validateOptionalShortText = (value: unknown, label: string, max = 100): string | null => {
+  const text = validateOptionalText(value, label, max)
+  return text === null ? null : normalizeSpaces(text)
+}
+
+// CPF: só dígitos, 11 posições, com conferência dos dígitos verificadores.
+export const validateOptionalCpf = (value: unknown): string | null => {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "string") throw new AppError("O CPF deve ser um texto.", 400)
+  const digits = value.replace(/\D/g, "")
+  if (digits.length === 0) return null
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) {
+    throw new AppError("O CPF informado é inválido.", 400)
+  }
+  const calc = (len: number): number => {
+    let sum = 0
+    for (let i = 0; i < len; i++) sum += Number(digits[i]) * (len + 1 - i)
+    const rest = (sum * 10) % 11
+    return rest === 10 ? 0 : rest
+  }
+  if (calc(9) !== Number(digits[9]) || calc(10) !== Number(digits[10])) {
+    throw new AppError("O CPF informado é inválido.", 400)
+  }
+  return digits
+}
+
+export const validateOptionalCep = (value: unknown): string | null => {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "string") throw new AppError("O CEP deve ser um texto.", 400)
+  const digits = value.replace(/\D/g, "")
+  if (digits.length === 0) return null
+  if (digits.length !== 8) throw new AppError("O CEP deve ter 8 dígitos.", 400)
+  return digits
+}
+
+const UFS = [
+  "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
+  "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+] as const
+
+export const validateOptionalUf = (value: unknown, label = "A UF"): string | null => {
+  if (value === undefined || value === null) return null
+  if (typeof value !== "string") throw new AppError(`${label} deve ser um texto.`, 400)
+  const uf = value.trim().toUpperCase()
+  if (uf.length === 0) return null
+  if (!(UFS as readonly string[]).includes(uf)) {
+    throw new AppError(`${label} é inválida. Use a sigla do estado (ex.: PB).`, 400)
+  }
+  return uf
+}
+
+// Celular opcional: 10 ou 11 dígitos com DDD.
+export const validateOptionalCelular = (value: unknown): string | null => {
+  if (value === undefined || value === null) return null
+  if (typeof value === "string" && value.replace(/\D/g, "").length === 0) return null
+  return validateCelular(value)
+}
+
+export const validateOptionalInt = (value: unknown, label: string, min: number, max: number): number | null => {
+  if (value === undefined || value === null || value === "") return null
+  if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
+    throw new AppError(`${label} deve ser um número inteiro entre ${min} e ${max}.`, 400)
+  }
+  return value
+}
+
+// Inteiro vindo da query string (?ano=2026). Ausente = undefined.
+export const parseIntQuery = (value: unknown, label: string, min: number, max: number): number | undefined => {
+  if (value === undefined || value === "") return undefined
+  const n = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN
+  if (!Number.isSafeInteger(n) || n < min || n > max) {
+    throw new AppError(`O filtro '${label}' deve ser um inteiro entre ${min} e ${max}.`, 400)
+  }
+  return n
+}
+
+// Valor de uma lista fixa (ex.: sexo, cor/raça). Opcional: vazio vira null.
+export const validateOptionalOneOf = <T extends string>(value: unknown, allowed: readonly T[], label: string): T | null => {
+  if (value === undefined || value === null || value === "") return null
+  return validateEnum(value, allowed, label)
+}

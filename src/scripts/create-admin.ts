@@ -6,12 +6,12 @@ import { BCRYPT_COST } from "../services/auth.service"
 // Cria o primeiro ADMIN (não há cadastro público). Uso:
 // npx tsx src/scripts/create-admin.ts
 async function main() {
-  const nome = process.env.ADMIN_NOME ?? "Administrador"
+  const nome = process.env.ADMIN_NOME ?? "Administrador do Sistema"
   const email = process.env.ADMIN_EMAIL?.trim().toLowerCase()
   const senha = process.env.ADMIN_SENHA
 
-  if (!email || !senha || senha.length < 6 || senha.length > 72) {
-    throw new Error("Informe ADMIN_EMAIL e ADMIN_SENHA (6 a 72 caracteres).")
+  if (!email || !senha || senha.length < 8 || senha.length > 72) {
+    throw new Error("Informe ADMIN_EMAIL e ADMIN_SENHA (8 a 72 caracteres).")
   }
 
   if (await prisma.usuario.findUnique({ where: { email } })) {

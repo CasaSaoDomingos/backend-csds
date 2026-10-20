@@ -32,7 +32,7 @@ export class UsuarioController {
 
   public async create(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const usuario = await userService.createUser(req.body)
+      const usuario = await userService.createUser(getActor(req), req.body)
       res.status(201).json({ message: "Usuário criado com sucesso.", usuario })
     } catch (error) {
       next(error)

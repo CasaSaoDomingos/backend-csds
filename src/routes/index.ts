@@ -14,6 +14,7 @@ import justificativaRoutes from "./justificativa.route"
 import registroAulaRoutes from "./registro-aula.route"
 import nutricaoRoutes from "./nutricao.route"
 import relatorioRoutes from "./relatorio.route"
+import dominioRoutes from "./dominio.route"
 
 const router = Router()
 
@@ -32,5 +33,6 @@ router.use("/justificativas", justificativaRoutes)
 router.use("/registros-aula", registroAulaRoutes)
 router.use("/nutricao", nutricaoRoutes)
 router.use("/relatorios", relatorioRoutes)
+router.use("/dominios", dominioRoutes)
 
 export default router

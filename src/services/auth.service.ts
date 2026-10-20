@@ -20,6 +20,7 @@ const userSelect = {
   email: true,
   role: true,
   ativo: true,
+  ultimoLoginEm: true,
   createdAt: true,
   updatedAt: true,
 }
@@ -42,6 +43,9 @@ export class AuthService {
     if (!user.ativo) {
       throw new AppError("Usuário desativado.", 403)
     }
+
+    // Auditoria básica: registra o último acesso.
+    await prisma.usuario.update({ where: { id: user.id }, data: { ultimoLoginEm: new Date() } })
 
     const { senhaHash, ...userSemSenha } = user
     return { user: userSemSenha, token: signToken(user.id) }

@@ -5,12 +5,13 @@ import { AuthUser, Role } from "../middlewares/auth.middleware"
 import { BCRYPT_COST } from "./auth.service"
 
 const ROLES: Role[] = ["PROFESSOR", "COORDENADOR", "ADMIN"]
-const MIN_SENHA = 6
+const MIN_SENHA = 8
 
 export interface CreateUserData {
   nome: string
   email: string
   senha: string
+  confirmarSenha: string
   role?: string
 }
 
@@ -18,6 +19,7 @@ export interface UpdateUserData {
   nome?: string
   email?: string
   senha?: string
+  confirmarSenha?: string
   senhaAtual?: string
   role?: string
   ativo?: boolean
@@ -29,6 +31,8 @@ const usuarioSelect = {
   email: true,
   role: true,
   ativo: true,
+  ultimoLoginEm: true,
+  criadoPor: { select: { id: true, nome: true } },
   createdAt: true,
   updatedAt: true,
 }
@@ -40,11 +44,29 @@ const normalizeEmail = (email: unknown): string => {
   return email.trim().toLowerCase()
 }
 
+// Minuta: "Nome completo" -> pelo menos nome e sobrenome.
 const validateNome = (nome: unknown): string => {
-  if (typeof nome !== "string" || nome.trim().length < 2) {
-    throw new AppError("O nome deve ter pelo menos 2 caracteres.", 400)
+  if (typeof nome !== "string") {
+    throw new AppError("O nome completo é obrigatório.", 400)
   }
-  return nome.trim()
+  const limpo = nome.trim().replace(/\s+/g, " ")
+  if (limpo.length < 3 || limpo.split(" ").length < 2) {
+    throw new AppError("Informe o nome completo (nome e sobrenome).", 400)
+  }
+  if (limpo.length > 150) {
+    throw new AppError("O nome deve ter no máximo 150 caracteres.", 400)
+  }
+  return limpo
+}
+
+// Minuta: senha e confirmação devem ser iguais.
+const validateConfirmacao = (senha: string, confirmarSenha: unknown): void => {
+  if (typeof confirmarSenha !== "string" || confirmarSenha.length === 0) {
+    throw new AppError("Confirme a senha.", 400)
+  }
+  if (senha !== confirmarSenha) {
+    throw new AppError("A senha e a confirmação de senha devem ser iguais.", 400)
+  }
 }
 
 const validateSenha = (senha: unknown): string => {
@@ -78,10 +100,12 @@ export class UserService {
     return user
   }
 
-  public async createUser(data: CreateUserData) {
+  // Cadastro de usuário: só ADMIN (garantido na rota). Guarda quem criou a conta.
+  public async createUser(actor: AuthUser, data: CreateUserData) {
     const nome = validateNome(data?.nome)
     const email = normalizeEmail(data?.email)
     const senha = validateSenha(data?.senha)
+    validateConfirmacao(senha, data?.confirmarSenha)
     const role = data.role === undefined ? "PROFESSOR" : validateRole(data.role)
 
     if (await prisma.usuario.findUnique({ where: { email } })) {
@@ -91,7 +115,7 @@ export class UserService {
     const senhaHash = await bcrypt.hash(senha, BCRYPT_COST)
 
     return prisma.usuario.create({
-      data: { nome, email, senhaHash, role },
+      data: { nome, email, senhaHash, role, criadoPorId: actor.id },
       select: usuarioSelect,
     })
   }
@@ -153,7 +177,9 @@ export class UserService {
           throw new AppError("Senha atual incorreta.", 403)
         }
       }
-      payload.senhaHash = await bcrypt.hash(validateSenha(data.senha), BCRYPT_COST)
+      const novaSenha = validateSenha(data.senha)
+      validateConfirmacao(novaSenha, data.confirmarSenha)
+      payload.senhaHash = await bcrypt.hash(novaSenha, BCRYPT_COST)
     }
 
     return prisma.usuario.update({ where: { id }, data: payload, select: usuarioSelect })
