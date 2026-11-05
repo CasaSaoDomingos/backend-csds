@@ -1,8 +1,8 @@
 import jwt, { SignOptions } from "jsonwebtoken"
 import { env } from "./env"
 
-const ISSUER = "oficinas-api"
-const AUDIENCE = "oficinas-web"
+const ISSUER = "backend-csds"
+const AUDIENCE = "frontend-csds"
 
 // O token leva só o id do usuário (claim "sub"). Role e "ativo" são lidos do
 // banco a cada requisição, então mudar permissão ou desativar vale na hora.
