@@ -1,0 +1,46 @@
+name: Funcionalidade ou melhoria
+description: Proponha uma nova funcionalidade ou uma melhoria.
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: contexto
+    attributes:
+      label: Contexto
+      description: Qual é a situação atual e por que a mudança é necessária?
+    validations:
+      required: true
+  - type: textarea
+    id: objetivo
+    attributes:
+      label: Objetivo
+      description: O que deve ser possível depois desta mudança?
+    validations:
+      required: true
+  - type: textarea
+    id: escopo
+    attributes:
+      label: Escopo
+      description: Lista das entregas e, se útil, o que fica de fora.
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: regras
+    attributes:
+      label: Regras de negócio
+      description: Regras, permissões por perfil e casos especiais.
+  - type: textarea
+    id: aceite
+    attributes:
+      label: Critérios de aceite
+      description: Como saber que a issue foi concluída?
+      value: |
+        - [ ]
+    validations:
+      required: true
+  - type: textarea
+    id: dependencias
+    attributes:
+      label: Dependências
+      description: Issues que precisam ser concluídas antes.
