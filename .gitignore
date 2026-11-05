@@ -17,6 +17,10 @@ src/generated/
 # Ferramentas de IA
 .claude/
 .windsurf/
+.agents/
+.skills/
+skills-lock.json
+*.agent.local
 
 # Logs
 npm-debug.log*
@@ -33,7 +37,3 @@ Thumbs.db
 
 # Testes / cobertura
 coverage/
-
-.agents/
-.skills/
-*.agent.local
