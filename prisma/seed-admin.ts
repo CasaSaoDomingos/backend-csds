@@ -3,10 +3,10 @@
 //
 // Uso:
 //   npm run db:seed
-// Variáveis lidas do .env (todas opcionais, exceto ADMIN_SENHA):
-//   ADMIN_NOME   (padrão: "Lucas Barbosa Graciano")
-//   ADMIN_EMAIL  (padrão: "barbosa.devlucas07@gmail.com")
-//   ADMIN_SENHA  (obrigatória, 6 a 72 caracteres)
+// Variáveis lidas do .env:
+//   ADMIN_NOME   (opcional, padrão: "Administrador do Sistema")
+//   ADMIN_EMAIL  (obrigatória)
+//   ADMIN_SENHA  (obrigatória, 8 a 72 caracteres)
 //
 // Rodar de novo é seguro: se o e-mail já existe, o usuário vira ADMIN ativo
 // e a senha é redefinida para o valor atual de ADMIN_SENHA.
@@ -30,10 +30,14 @@ const prisma = new PrismaClient({
 const BCRYPT_COST = 12
 
 async function main() {
-  const nome = process.env.ADMIN_NOME?.trim() || "Lucas Barbosa Graciano"
+  const nome = process.env.ADMIN_NOME?.trim() || "Administrador do Sistema"
   // O login faz trim().toLowerCase(), então o seed grava o e-mail normalizado.
-  const email = (process.env.ADMIN_EMAIL?.trim() || "barbosa.devlucas07@gmail.com").toLowerCase()
+  const email = process.env.ADMIN_EMAIL?.trim().toLowerCase()
   const senha = process.env.ADMIN_SENHA ?? process.env.ADMIN_PASSWORD
+
+  if (!email) {
+    throw new Error("Defina ADMIN_EMAIL no .env.")
+  }
 
   if (!senha || senha.length < 8 || senha.length > 72) {
     throw new Error("Defina ADMIN_SENHA no .env (8 a 72 caracteres).")

@@ -1,0 +1,33 @@
+name: Bug
+description: Relate um comportamento incorreto da API.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: Não inclua dados reais de crianças ou famílias, senhas ou tokens.
+  - type: textarea
+    id: comportamento
+    attributes:
+      label: O que aconteceu
+      description: Rota, perfil do usuário, status e mensagem recebidos.
+    validations:
+      required: true
+  - type: textarea
+    id: esperado
+    attributes:
+      label: O que deveria acontecer
+    validations:
+      required: true
+  - type: textarea
+    id: passos
+    attributes:
+      label: Como reproduzir
+      value: |
+        1.
+    validations:
+      required: true
+  - type: input
+    id: ambiente
+    attributes:
+      label: Ambiente e versão
+      description: Por exemplo, local ou produção, e o commit ou a branch.
