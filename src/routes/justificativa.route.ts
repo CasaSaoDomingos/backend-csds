@@ -9,7 +9,11 @@ const justificativaController = new JustificativaController()
 justificativaRoutes.use(authenticateUser)
 
 // Fila e avaliação das justificativas: só coordenação.
-justificativaRoutes.get("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => justificativaController.getAll(req, res, next))
-justificativaRoutes.put("/:id/avaliacao", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => justificativaController.avaliar(req, res, next))
+justificativaRoutes.get("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  justificativaController.getAll(req, res, next),
+)
+justificativaRoutes.put("/:id/avaliacao", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  justificativaController.avaliar(req, res, next),
+)
 
 export default justificativaRoutes

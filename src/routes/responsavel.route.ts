@@ -13,8 +13,14 @@ responsavelRoutes.get("/", (req, res, next) => responsavelController.getAll(req,
 responsavelRoutes.get("/:id", (req, res, next) => responsavelController.getById(req, res, next))
 
 // Escrita: só coordenação.
-responsavelRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => responsavelController.create(req, res, next))
-responsavelRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => responsavelController.update(req, res, next))
-responsavelRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => responsavelController.delete(req, res, next))
+responsavelRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  responsavelController.create(req, res, next),
+)
+responsavelRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  responsavelController.update(req, res, next),
+)
+responsavelRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  responsavelController.delete(req, res, next),
+)
 
 export default responsavelRoutes

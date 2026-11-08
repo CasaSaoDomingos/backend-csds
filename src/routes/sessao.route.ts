@@ -13,12 +13,22 @@ sessaoRoutes.use(authenticateUser)
 // Calendário: o professor só enxerga as próprias sessões (filtro aplicado no service).
 sessaoRoutes.get("/", (req, res, next) => sessaoController.getAll(req, res, next))
 // Gestão do calendário: só coordenação.
-sessaoRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => sessaoController.create(req, res, next))
-sessaoRoutes.post("/gerar", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => sessaoController.gerar(req, res, next))
+sessaoRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  sessaoController.create(req, res, next),
+)
+sessaoRoutes.post("/gerar", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  sessaoController.gerar(req, res, next),
+)
 sessaoRoutes.get("/:id", (req, res, next) => sessaoController.getById(req, res, next))
-sessaoRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => sessaoController.update(req, res, next))
-sessaoRoutes.put("/:id/professores", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => sessaoController.setProfessores(req, res, next))
-sessaoRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => sessaoController.delete(req, res, next))
+sessaoRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  sessaoController.update(req, res, next),
+)
+sessaoRoutes.put("/:id/professores", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  sessaoController.setProfessores(req, res, next),
+)
+sessaoRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  sessaoController.delete(req, res, next),
+)
 
 // Chamada: professor escalado na sessão ou coordenação (conferido no service).
 sessaoRoutes.post("/:id/chamada", (req, res, next) => presencaController.abrirChamada(req, res, next))

@@ -19,12 +19,7 @@ const prismaErrors: Record<string, { status: number; message: string }> = {
   P2025: { status: 404, message: "Registro não encontrado." },
 }
 
-export const errorHandler = (
-  error: Error,
-  _req: Request,
-  res: Response,
-  _next: NextFunction
-): void => {
+export const errorHandler = (error: Error, _req: Request, res: Response, _next: NextFunction): void => {
   if (error instanceof AppError) {
     res.status(error.statusCode).json({
       status: "error",

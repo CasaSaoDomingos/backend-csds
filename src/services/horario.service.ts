@@ -141,8 +141,7 @@ export class HorarioService {
     const horaFim = validateHora(data?.horaFim, "O horário final")
     assertIntervaloHoras(horaInicio, horaFim)
     const { vigenteDe, vigenteAte } = parseVigencia(data?.vigenteDe, data?.vigenteAte, todayDateOnly())
-    const professorIds =
-      data?.professorIds === undefined ? [] : validateIdList(data.professorIds, "professorIds")
+    const professorIds = data?.professorIds === undefined ? [] : validateIdList(data.professorIds, "professorIds")
 
     await assertOficinaAtiva(oficinaId)
     await assertTurmaAtiva(turmaId)
@@ -265,7 +264,9 @@ export class HorarioService {
     const horario = await prisma.$transaction(async (tx) => {
       await tx.horarioProfessor.deleteMany({ where: { horarioId: id } })
       if (professorIds.length > 0) {
-        await tx.horarioProfessor.createMany({ data: professorIds.map((professorId) => ({ horarioId: id, professorId })) })
+        await tx.horarioProfessor.createMany({
+          data: professorIds.map((professorId) => ({ horarioId: id, professorId })),
+        })
       }
 
       const futuras = await tx.sessaoOficina.findMany({

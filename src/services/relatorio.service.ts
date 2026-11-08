@@ -104,7 +104,13 @@ export class RelatorioService {
         ativo: true,
         turma: { select: { id: true, nome: true } },
         matriculas: {
-          select: { id: true, status: true, inicioEm: true, encerradaEm: true, oficina: { select: { id: true, nome: true } } },
+          select: {
+            id: true,
+            status: true,
+            inicioEm: true,
+            encerradaEm: true,
+            oficina: { select: { id: true, nome: true } },
+          },
           orderBy: { inicioEm: "desc" },
         },
       },
@@ -307,8 +313,7 @@ export class RelatorioService {
       }),
     ])
 
-    const contagem = (status: string): number =>
-      frequenciaMes.find((item) => item.status === status)?._count._all ?? 0
+    const contagem = (status: string): number => frequenciaMes.find((item) => item.status === status)?._count._all ?? 0
     const presentes = contagem("PRESENTE")
     const faltas = contagem("FALTOU")
 

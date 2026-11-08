@@ -12,9 +12,17 @@ horarioRoutes.use(authenticateUser)
 horarioRoutes.get("/", (req, res, next) => horarioController.getAll(req, res, next))
 horarioRoutes.get("/:id", (req, res, next) => horarioController.getById(req, res, next))
 // Escrita: só coordenação.
-horarioRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => horarioController.create(req, res, next))
-horarioRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => horarioController.update(req, res, next))
-horarioRoutes.put("/:id/professores", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => horarioController.setProfessores(req, res, next))
-horarioRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => horarioController.delete(req, res, next))
+horarioRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  horarioController.create(req, res, next),
+)
+horarioRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  horarioController.update(req, res, next),
+)
+horarioRoutes.put("/:id/professores", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  horarioController.setProfessores(req, res, next),
+)
+horarioRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  horarioController.delete(req, res, next),
+)
 
 export default horarioRoutes

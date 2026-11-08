@@ -5,21 +5,26 @@ const dominioService = new DominioService()
 
 type Handler = (req: Request) => Promise<{ status: number; body: unknown }>
 
-const handle = (fn: Handler) => async (req: Request, res: Response, next: NextFunction): Promise<void> => {
-  try {
-    const { status, body } = await fn(req)
-    res.status(status).json(body)
-  } catch (error) {
-    next(error)
+const handle =
+  (fn: Handler) =>
+  async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+    try {
+      const { status, body } = await fn(req)
+      res.status(status).json(body)
+    } catch (error) {
+      next(error)
+    }
   }
-}
 
 export class DominioController {
   public listar = handle(async () => ({ status: 200, body: await dominioService.listar() }))
 
   public criarEscolaridade = handle(async (req) => ({
     status: 201,
-    body: { message: "Escolaridade criada com sucesso.", escolaridade: await dominioService.criarEscolaridade(req.body) },
+    body: {
+      message: "Escolaridade criada com sucesso.",
+      escolaridade: await dominioService.criarEscolaridade(req.body),
+    },
   }))
 
   public atualizarEscolaridade = handle(async (req) => ({
@@ -32,7 +37,10 @@ export class DominioController {
 
   public criarTipoMoradia = handle(async (req) => ({
     status: 201,
-    body: { message: "Tipo de moradia criado com sucesso.", tipoMoradia: await dominioService.criarTipoMoradia(req.body) },
+    body: {
+      message: "Tipo de moradia criado com sucesso.",
+      tipoMoradia: await dominioService.criarTipoMoradia(req.body),
+    },
   }))
 
   public atualizarTipoMoradia = handle(async (req) => ({

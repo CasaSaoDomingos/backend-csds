@@ -181,8 +181,33 @@ export const validateOptionalCep = (value: unknown): string | null => {
 }
 
 const UFS = [
-  "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
-  "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+  "AC",
+  "AL",
+  "AP",
+  "AM",
+  "BA",
+  "CE",
+  "DF",
+  "ES",
+  "GO",
+  "MA",
+  "MT",
+  "MS",
+  "MG",
+  "PA",
+  "PB",
+  "PR",
+  "PE",
+  "PI",
+  "RJ",
+  "RN",
+  "RS",
+  "RO",
+  "RR",
+  "SC",
+  "SP",
+  "SE",
+  "TO",
 ] as const
 
 export const validateOptionalUf = (value: unknown, label = "A UF"): string | null => {
@@ -212,9 +237,10 @@ export const validateOptionalInt = (value: unknown, label: string, min: number, 
 }
 
 // Inteiro vindo da query string (?ano=2026). Ausente = undefined.
+// Também aceita um número já convertido: os filtros podem ser repassados entre services.
 export const parseIntQuery = (value: unknown, label: string, min: number, max: number): number | undefined => {
   if (value === undefined || value === "") return undefined
-  const n = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN
   if (!Number.isSafeInteger(n) || n < min || n > max) {
     throw new AppError(`O filtro '${label}' deve ser um inteiro entre ${min} e ${max}.`, 400)
   }
@@ -222,7 +248,11 @@ export const parseIntQuery = (value: unknown, label: string, min: number, max: n
 }
 
 // Valor de uma lista fixa (ex.: sexo, cor/raça). Opcional: vazio vira null.
-export const validateOptionalOneOf = <T extends string>(value: unknown, allowed: readonly T[], label: string): T | null => {
+export const validateOptionalOneOf = <T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  label: string,
+): T | null => {
   if (value === undefined || value === null || value === "") return null
   return validateEnum(value, allowed, label)
 }

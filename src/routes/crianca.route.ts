@@ -21,14 +21,28 @@ criancaRoutes.get("/:id/historico", (req, res, next) => historicoController.list
 criancaRoutes.post("/:id/historico", (req, res, next) => historicoController.criar(req, res, next))
 
 // Escrita: só coordenação.
-criancaRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => criancaController.create(req, res, next))
-criancaRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => criancaController.update(req, res, next))
-criancaRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => criancaController.delete(req, res, next))
+criancaRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  criancaController.create(req, res, next),
+)
+criancaRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  criancaController.update(req, res, next),
+)
+criancaRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  criancaController.delete(req, res, next),
+)
 
-criancaRoutes.post("/:id/transferencias", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => criancaController.transferir(req, res, next))
+criancaRoutes.post("/:id/transferencias", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  criancaController.transferir(req, res, next),
+)
 
-criancaRoutes.post("/:id/responsaveis", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => criancaController.addResponsavel(req, res, next))
-criancaRoutes.put("/:id/responsaveis/:responsavelId", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => criancaController.updateVinculo(req, res, next))
-criancaRoutes.delete("/:id/responsaveis/:responsavelId", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => criancaController.removeResponsavel(req, res, next))
+criancaRoutes.post("/:id/responsaveis", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  criancaController.addResponsavel(req, res, next),
+)
+criancaRoutes.put("/:id/responsaveis/:responsavelId", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  criancaController.updateVinculo(req, res, next),
+)
+criancaRoutes.delete("/:id/responsaveis/:responsavelId", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  criancaController.removeResponsavel(req, res, next),
+)
 
 export default criancaRoutes

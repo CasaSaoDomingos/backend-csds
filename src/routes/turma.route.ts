@@ -13,8 +13,14 @@ turmaRoutes.get("/", (req, res, next) => turmaController.getAll(req, res, next))
 turmaRoutes.get("/:id", (req, res, next) => turmaController.getById(req, res, next))
 
 // Escrita: só coordenação.
-turmaRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => turmaController.create(req, res, next))
-turmaRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => turmaController.update(req, res, next))
-turmaRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => turmaController.delete(req, res, next))
+turmaRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  turmaController.create(req, res, next),
+)
+turmaRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  turmaController.update(req, res, next),
+)
+turmaRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  turmaController.delete(req, res, next),
+)
 
 export default turmaRoutes

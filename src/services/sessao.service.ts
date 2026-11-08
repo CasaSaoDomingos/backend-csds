@@ -10,14 +10,7 @@ import {
   assertProfessoresValidos,
   assertTurmaAtiva,
 } from "../lib/calendario"
-import {
-  addDays,
-  assertIntervaloHoras,
-  diffInDays,
-  parseDateRange,
-  toDateString,
-  validateHora,
-} from "../lib/datetime"
+import { addDays, assertIntervaloHoras, diffInDays, parseDateRange, toDateString, validateHora } from "../lib/datetime"
 import {
   parseStringQuery,
   validateDateOnly,
@@ -173,8 +166,7 @@ export class SessaoService {
     const horaFim = validateHora(data?.horaFim, "O horário final")
     assertIntervaloHoras(horaInicio, horaFim)
     const observacao = validateOptionalText(data?.observacao, "A observação", 500)
-    const professorIds =
-      data?.professorIds === undefined ? [] : validateIdList(data.professorIds, "professorIds")
+    const professorIds = data?.professorIds === undefined ? [] : validateIdList(data.professorIds, "professorIds")
 
     await assertOficinaAtiva(oficinaId)
     await assertTurmaAtiva(turmaId)
@@ -415,7 +407,9 @@ export class SessaoService {
     const atualizada = await prisma.$transaction(async (tx) => {
       await tx.sessaoProfessor.deleteMany({ where: { sessaoId: id } })
       if (professorIds.length > 0) {
-        await tx.sessaoProfessor.createMany({ data: professorIds.map((professorId) => ({ sessaoId: id, professorId })) })
+        await tx.sessaoProfessor.createMany({
+          data: professorIds.map((professorId) => ({ sessaoId: id, professorId })),
+        })
       }
       return tx.sessaoOficina.findUniqueOrThrow({ where: { id }, select: sessaoSelect })
     })

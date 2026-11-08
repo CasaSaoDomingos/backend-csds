@@ -15,7 +15,11 @@ export class JustificativaController {
 
   public async justificarFalta(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const result = await justificativaService.justificarFalta(getActor(req), req.params.presencaId as string, req.body)
+      const result = await justificativaService.justificarFalta(
+        getActor(req),
+        req.params.presencaId as string,
+        req.body,
+      )
       res.status(200).json({ message: "Justificativa registrada com sucesso.", justificativa: result })
     } catch (error) {
       next(error)
