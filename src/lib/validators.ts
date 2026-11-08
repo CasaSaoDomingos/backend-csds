@@ -237,9 +237,10 @@ export const validateOptionalInt = (value: unknown, label: string, min: number, 
 }
 
 // Inteiro vindo da query string (?ano=2026). Ausente = undefined.
+// Também aceita um número já convertido: os filtros podem ser repassados entre services.
 export const parseIntQuery = (value: unknown, label: string, min: number, max: number): number | undefined => {
   if (value === undefined || value === "") return undefined
-  const n = typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN
+  const n = typeof value === "number" ? value : typeof value === "string" && /^\d+$/.test(value) ? Number(value) : NaN
   if (!Number.isSafeInteger(n) || n < min || n > max) {
     throw new AppError(`O filtro '${label}' deve ser um inteiro entre ${min} e ${max}.`, 400)
   }
