@@ -28,6 +28,10 @@ Os testes de integração **apagam todos os dados** entre um caso e outro. Para 
 | `tests/integration` | Rotas HTTP com o banco real, inclusive permissões | [`permissoes.test.ts`](../tests/integration/permissoes.test.ts)    |
 | `tests/support`     | Banco de testes, factories e setup                | [`factories.ts`](../tests/support/factories.ts)                    |
 
+## Testes de contrato
+
+[`tests/integration/contrato.test.ts`](../tests/integration/contrato.test.ts) chama todas as operações da API e confere cada resposta contra [`docs/openapi.yaml`](openapi.yaml), em modo estrito: campos não documentados fazem o teste falhar. Uma rota nova precisa entrar nesse teste. Veja o [contrato da API](api.md).
+
 ## Escrevendo um teste de integração
 
 ```ts
@@ -74,6 +78,7 @@ O workflow [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) roda em tod
 3. lint;
 4. formatação;
 5. `npm audit` das dependências de produção;
-6. documentação;
-7. testes com cobertura;
-8. build.
+6. documentação, incluindo as rotas do contrato;
+7. lint do contrato OpenAPI e geração de tipos;
+8. testes com cobertura;
+9. build.

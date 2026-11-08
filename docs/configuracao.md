@@ -49,6 +49,8 @@ Não existe cadastro público nem tela de primeiro acesso. Os demais usuários s
 npm run dev
 ```
 
+A documentação interativa da API fica em `http://localhost:3000/docs`. Veja o [contrato da API](api.md).
+
 Durante o desenvolvimento, o Prisma Studio ajuda a inspecionar os dados:
 
 ```bash

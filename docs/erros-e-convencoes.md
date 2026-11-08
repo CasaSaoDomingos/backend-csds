@@ -8,16 +8,16 @@ Todo erro tem o mesmo corpo:
 { "status": "error", "message": "Texto em português, pronto para exibir ao usuário." }
 ```
 
-| Status | Quando                                                                                                                      |
-| ------ | --------------------------------------------------------------------------------------------------------------------------- |
-| 400    | Validação. Também JSON malformado: "JSON inválido no corpo da requisição."                                                  |
-| 401    | Sem token, token inválido ou expirado, usuário desativado, ou credenciais erradas no login                                  |
-| 403    | Perfil sem permissão, ou restrição do service (por exemplo, professor não escalado)                                         |
-| 404    | Registro não encontrado. Rotas inexistentes também respondem 404, mas com a resposta padrão do Express, fora deste formato. |
-| 409    | Conflito: duplicidade (CPF, aluno ou e-mail), registro vinculado ou conflito de horário                                     |
-| 413    | Corpo da requisição acima de 100 KB                                                                                         |
-| 429    | Limite de tentativas de login                                                                                               |
-| 500    | Erro inesperado. A mensagem é genérica, e o detalhe vai apenas para o log do servidor.                                      |
+| Status | Quando                                                                                                                          |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| 400    | Validação. Também JSON malformado: "JSON inválido no corpo da requisição."                                                      |
+| 401    | Sem token, token inválido ou expirado, usuário desativado, ou credenciais erradas no login                                      |
+| 403    | Perfil sem permissão, ou restrição do service (por exemplo, professor não escalado)                                             |
+| 404    | Registro não encontrado. Rotas inexistentes também respondem 404, mas com a resposta padrão do Express, fora deste formato.     |
+| 409    | Conflito: duplicidade de CPF ou de aluno, registro vinculado ou conflito de horário. O e-mail de usuário duplicado devolve 400. |
+| 413    | Corpo da requisição acima de 100 KB                                                                                             |
+| 429    | Limite de tentativas de login                                                                                                   |
+| 500    | Erro inesperado. A mensagem é genérica, e o detalhe vai apenas para o log do servidor.                                          |
 
 Os services lançam `AppError(mensagem, status)`. O `errorHandler` também traduz erros conhecidos do Prisma, que funcionam como rede de segurança quando duas requisições disputam o mesmo registro:
 

@@ -39,24 +39,26 @@ npm run dev             # http://localhost:3000
 
 ## Comandos
 
-| Comando                           | O que faz                                                    |
-| --------------------------------- | ------------------------------------------------------------ |
-| `npm run dev`                     | Sobe a API com recarga automática                            |
-| `npm run build` / `npm start`     | Compila para `dist/` e executa a versão compilada            |
-| `npm test`                        | Roda os testes unitários e de integração                     |
-| `npm run test:coverage`           | Roda os testes com relatório de cobertura                    |
-| `npm run typecheck`               | Verifica os tipos, incluindo os testes                       |
-| `npm run lint` / `npm run format` | Lint e formatação                                            |
-| `npm run docs:check`              | Confere links internos e cobertura das rotas na documentação |
-| `npm run db:migrate`              | Cria uma migração em desenvolvimento                         |
-| `npm run db:deploy`               | Aplica as migrações pendentes                                |
-| `npm run db:seed`                 | Popula os domínios e cria ou atualiza o administrador        |
-| `npm run create-admin`            | Cria o primeiro administrador sem alterar o restante         |
+| Comando                                          | O que faz                                                    |
+| ------------------------------------------------ | ------------------------------------------------------------ |
+| `npm run dev`                                    | Sobe a API com recarga automática                            |
+| `npm run build` / `npm start`                    | Compila para `dist/` e executa a versão compilada            |
+| `npm test`                                       | Roda os testes unitários e de integração                     |
+| `npm run test:coverage`                          | Roda os testes com relatório de cobertura                    |
+| `npm run typecheck`                              | Verifica os tipos, incluindo os testes                       |
+| `npm run lint` / `npm run format`                | Lint e formatação                                            |
+| `npm run openapi:lint` / `npm run openapi:types` | Valida o contrato OpenAPI e gera os tipos                    |
+| `npm run docs:check`                             | Confere links internos e cobertura das rotas na documentação |
+| `npm run db:migrate`                             | Cria uma migração em desenvolvimento                         |
+| `npm run db:deploy`                              | Aplica as migrações pendentes                                |
+| `npm run db:seed`                                | Popula os domínios e cria ou atualiza o administrador        |
+| `npm run create-admin`                           | Cria o primeiro administrador sem alterar o restante         |
 
 ## Documentação
 
 Toda a documentação está em [docs/](docs/README.md):
 
+- [Contrato da API (OpenAPI)](docs/api.md): Swagger UI em `http://localhost:3000/docs`
 - [Arquitetura](docs/arquitetura.md)
 - [Configuração](docs/configuracao.md)
 - [Banco de dados](docs/banco-de-dados.md)

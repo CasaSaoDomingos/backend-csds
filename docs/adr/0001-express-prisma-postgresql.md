@@ -17,5 +17,5 @@ O protótipo PDM-CSDS guardava tudo no próprio aparelho, em SQLite. O sistema r
 
 - Os dados são relacionais, e a integridade é garantida pelo banco, com chaves estrangeiras, restrições únicas e `Restrict`.
 - Um único lugar valida regras e permissões, e o frontend não é confiável por definição.
-- O contrato entre backend e frontend precisa ser explícito ([backend-csds#4](https://github.com/CasaSaoDomingos/backend-csds/issues/4)).
+- O contrato entre backend e frontend precisa ser explícito: [docs/openapi.yaml](../openapi.yaml), verificado por testes. Veja o [contrato da API](../api.md).
 - O Prisma 7 exige o adapter de driver: a conexão é configurada em `src/lib/prisma.ts` e nos seeds.
