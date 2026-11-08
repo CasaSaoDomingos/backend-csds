@@ -1,0 +1,382 @@
+import request from "supertest"
+import { afterAll, beforeAll, describe, expect, it } from "vitest"
+import app from "../../src/app"
+import { toDateString, todayDateOnly } from "../../src/lib/datetime"
+import { resetDatabase } from "../support/database"
+import { operacoesCobertas, operacoesDocumentadas, verificarContrato } from "../support/contrato"
+import { criarUsuario, SENHA_PADRAO } from "../support/factories"
+
+// Percorre TODAS as rotas da API, em uma ordem que monta os dados necessários,
+// e confere cada resposta contra docs/openapi.yaml em modo estrito.
+
+type Usuario = Awaited<ReturnType<typeof criarUsuario>>
+let admin: Usuario
+let coordenador: Usuario
+let professor: Usuario
+const ids: Record<string, string> = {}
+const hoje = toDateString(todayDateOnly())
+
+type Metodo = "GET" | "POST" | "PUT" | "DELETE"
+
+// Chama a rota e valida a resposta. `rota` é o caminho documentado, com {parâmetros}.
+const chamar = async (
+  metodo: Metodo,
+  rota: string,
+  opcoes: {
+    auth?: Usuario | null
+    params?: Record<string, string>
+    query?: string
+    body?: unknown
+    status?: number
+  } = {},
+) => {
+  const url =
+    rota.replace(/\{(\w+)\}/g, (_, nome: string) => {
+      const valor = opcoes.params?.[nome]
+      if (!valor) throw new Error(`Parâmetro ${nome} ausente para ${rota}`)
+      return valor
+    }) + (opcoes.query ? `?${opcoes.query}` : "")
+
+  let req = request(app)[metodo.toLowerCase() as "get" | "post" | "put" | "delete"](url)
+  const auth = opcoes.auth === undefined ? coordenador : opcoes.auth
+  if (auth) req = req.set("Authorization", auth.auth)
+  const res = opcoes.body === undefined ? await req : await req.send(opcoes.body as object)
+
+  expect(res.status, `${metodo} ${url}: ${JSON.stringify(res.body)}`).toBe(opcoes.status ?? expect.any(Number))
+  verificarContrato(res, metodo, rota)
+  return res
+}
+
+beforeAll(async () => {
+  await resetDatabase()
+  ;[admin, coordenador, professor] = await Promise.all([
+    criarUsuario("ADMIN"),
+    criarUsuario("COORDENADOR"),
+    criarUsuario("PROFESSOR"),
+  ])
+})
+
+describe("contrato OpenAPI: todas as rotas", () => {
+  it("autenticação e usuários", async () => {
+    await chamar("POST", "/auth/login", {
+      auth: null,
+      body: { email: coordenador.usuario.email, senha: SENHA_PADRAO },
+      status: 200,
+    })
+    await chamar("POST", "/auth/login", { auth: null, body: { email: "x@y.org", senha: "errada" }, status: 401 })
+    await chamar("GET", "/auth/me", { status: 200 })
+    await chamar("GET", "/auth/me", { auth: null, status: 401 })
+
+    await chamar("GET", "/usuarios", { auth: admin, status: 200 })
+    await chamar("GET", "/usuarios", { auth: professor, status: 403 })
+    const criado = await chamar("POST", "/usuarios", {
+      auth: admin,
+      body: { nome: "Nova Pessoa", email: "nova@teste.org", senha: "senha-forte-1", confirmarSenha: "senha-forte-1" },
+      status: 201,
+    })
+    ids.usuario = criado.body.usuario.id
+    const p = { id: ids.usuario }
+    await chamar("GET", "/usuarios/{id}", { auth: admin, params: p, status: 200 })
+    await chamar("PUT", "/usuarios/{id}", { auth: admin, params: p, body: { nome: "Nova Pessoa Silva" }, status: 200 })
+    await chamar("DELETE", "/usuarios/{id}", { auth: admin, params: p, status: 200 })
+    await chamar("POST", "/usuarios", { auth: admin, body: { nome: "X" }, status: 400 })
+  })
+
+  it("turmas, oficinas e domínios", async () => {
+    ids.turma = (await chamar("POST", "/turmas", { body: { nome: "Manhã" }, status: 201 })).body.turma.id
+    ids.turma2 = (await chamar("POST", "/turmas", { body: { nome: "Tarde" }, status: 201 })).body.turma.id
+    await chamar("GET", "/turmas", { status: 200 })
+    await chamar("GET", "/turmas/{id}", { params: { id: ids.turma }, status: 200 })
+    await chamar("PUT", "/turmas/{id}", { params: { id: ids.turma }, body: { nome: "Manhã A" }, status: 200 })
+
+    ids.oficina = (await chamar("POST", "/oficinas", { body: { nome: "Judô" }, status: 201 })).body.oficina.id
+    const extra = (await chamar("POST", "/oficinas", { body: { nome: "Xadrez" }, status: 201 })).body.oficina.id
+    await chamar("GET", "/oficinas", { status: 200 })
+    await chamar("GET", "/oficinas/{id}", { params: { id: ids.oficina }, status: 200 })
+    await chamar("PUT", "/oficinas/{id}", {
+      params: { id: ids.oficina },
+      body: { descricao: "Artes marciais" },
+      status: 200,
+    })
+    await chamar("DELETE", "/oficinas/{id}", { params: { id: extra }, status: 200 })
+    await chamar("GET", "/oficinas/{id}", { params: { id: "inexistente" }, status: 404 })
+
+    const esc = await chamar("POST", "/dominios/escolaridades", {
+      body: { nome: "Fundamental incompleto", ordem: 2, baixa: true },
+      status: 201,
+    })
+    ids.escolaridade = esc.body.escolaridade.id
+    await chamar("PUT", "/dominios/escolaridades/{id}", {
+      params: { id: ids.escolaridade },
+      body: { ordem: 3 },
+      status: 200,
+    })
+    const mor = await chamar("POST", "/dominios/tipos-moradia", { body: { nome: "Cedida" }, status: 201 })
+    ids.moradia = mor.body.tipoMoradia.id
+    await chamar("PUT", "/dominios/tipos-moradia/{id}", {
+      params: { id: ids.moradia },
+      body: { precaria: true },
+      status: 200,
+    })
+  })
+
+  it("responsáveis e crianças", async () => {
+    const resp = await chamar("POST", "/responsaveis", {
+      body: { nome: "Joana Souza", celular: "(83) 99999-0000", email: "joana@exemplo.org" },
+      status: 201,
+    })
+    ids.responsavel = resp.body.responsavel.id
+    const avulso = (
+      await chamar("POST", "/responsaveis", { body: { nome: "Avulso Lima", celular: "8333330000" }, status: 201 })
+    ).body.responsavel.id
+    await chamar("GET", "/responsaveis", { status: 200 })
+    await chamar("PUT", "/responsaveis/{id}", {
+      params: { id: ids.responsavel },
+      body: { endereco: "Rua A, 10" },
+      status: 200,
+    })
+    await chamar("DELETE", "/responsaveis/{id}", { params: { id: avulso }, status: 200 })
+
+    const crianca = await chamar("POST", "/criancas", {
+      status: 201,
+      body: {
+        consentimentoLgpd: true,
+        nome: "Ana Clara Souza",
+        dataNascimento: "2016-04-12",
+        dataIngresso: hoje,
+        nomeMae: "Joana Souza",
+        bairro: "Centro",
+        cidade: "Campina Grande",
+        uf: "pb",
+        cpf: "529.982.247-25",
+        sexo: "F",
+        corRaca: "Parda",
+        turmaId: ids.turma,
+        escolaridadeMaeId: ids.escolaridade,
+        tipoMoradiaId: ids.moradia,
+        totalPessoasCasa: 6,
+        recebeBolsaFamilia: true,
+        restricoesAlimentares: ["Intolerância à lactose"],
+        asma: true,
+      },
+    })
+    ids.crianca = crianca.body.crianca.id
+    const p = { id: ids.crianca }
+    ids.crianca2 = (
+      await chamar("POST", "/criancas", {
+        status: 201,
+        body: {
+          consentimentoLgpd: true,
+          nome: "Bruno Lima",
+          dataNascimento: "2014-01-20",
+          nomeMae: "Rita Lima",
+          bairro: "Liberdade",
+          cidade: "Campina Grande",
+        },
+      })
+    ).body.crianca.id
+
+    await chamar("GET", "/criancas", { status: 200 })
+    await chamar("GET", "/criancas", { auth: professor, status: 200 })
+    await chamar("GET", "/criancas", { auth: professor, query: "bairro=Centro", status: 403 })
+    await chamar("GET", "/criancas/{id}", { params: p, status: 200 })
+    await chamar("GET", "/criancas/{id}", { auth: professor, params: p, status: 200 })
+    await chamar("PUT", "/criancas/{id}", {
+      params: p,
+      body: { serie: "4º ano", escolaOrigem: "Escola X" },
+      status: 200,
+    })
+    await chamar("POST", "/criancas", { body: { consentimentoLgpd: true }, status: 400 })
+
+    await chamar("POST", "/criancas/{id}/historico", {
+      params: p,
+      body: { tipo: "Observação", descricao: "Participou bem.", dataEvento: hoje },
+      status: 201,
+    })
+    await chamar("GET", "/criancas/{id}/historico", { params: p, status: 200 })
+
+    await chamar("POST", "/criancas/{id}/responsaveis", {
+      params: p,
+      body: { responsavelId: ids.responsavel, parentesco: "MAE", principal: true },
+      status: 201,
+    })
+    const v = { id: ids.crianca, responsavelId: ids.responsavel }
+    await chamar("PUT", "/criancas/{id}/responsaveis/{responsavelId}", {
+      params: v,
+      body: { contatoEmergencia: true },
+      status: 200,
+    })
+    await chamar("GET", "/responsaveis/{id}", { params: { id: ids.responsavel }, status: 200 })
+    await chamar("GET", "/criancas/{id}", { auth: professor, params: p, status: 200 })
+    await chamar("DELETE", "/criancas/{id}/responsaveis/{responsavelId}", { params: v, status: 200 })
+
+    await chamar("DELETE", "/criancas/{id}", { params: { id: ids.crianca2 }, status: 200 })
+  })
+
+  it("matrículas, horários, dias não letivos e sessões", async () => {
+    const mat = await chamar("POST", "/matriculas", {
+      body: { criancaId: ids.crianca, oficinaId: ids.oficina },
+      status: 201,
+    })
+    ids.matricula = mat.body.matricula.id
+    await chamar("GET", "/matriculas", { status: 200 })
+    await chamar("GET", "/matriculas/{id}", { params: { id: ids.matricula }, status: 200 })
+    await chamar("PUT", "/matriculas/{id}", { params: { id: ids.matricula }, body: { status: "PAUSADA" }, status: 200 })
+    await chamar("PUT", "/matriculas/{id}", { params: { id: ids.matricula }, body: { status: "ATIVA" }, status: 200 })
+
+    const horario = await chamar("POST", "/horarios", {
+      status: 201,
+      body: {
+        oficinaId: ids.oficina,
+        turmaId: ids.turma,
+        diaSemana: 1,
+        horaInicio: "08:00",
+        horaFim: "09:00",
+        vigenteDe: "2026-01-01",
+        professorIds: [professor.usuario.id],
+      },
+    })
+    ids.horario = horario.body.horario.id
+    const h = { id: ids.horario }
+    await chamar("GET", "/horarios", { status: 200 })
+    await chamar("GET", "/horarios/{id}", { params: h, status: 200 })
+    await chamar("PUT", "/horarios/{id}", { params: h, body: { horaFim: "09:30" }, status: 200 })
+    await chamar("PUT", "/horarios/{id}/professores", {
+      params: h,
+      body: { professorIds: [professor.usuario.id] },
+      status: 200,
+    })
+
+    const dia = await chamar("POST", "/dias-nao-letivos", {
+      body: { data: "2030-01-07", descricao: "Recesso" },
+      status: 201,
+    })
+    await chamar("GET", "/dias-nao-letivos", { query: "de=2030-01-01&ate=2030-01-31", status: 200 })
+    await chamar("DELETE", "/dias-nao-letivos/{id}", { params: { id: dia.body.diaNaoLetivo.id }, status: 200 })
+
+    await chamar("POST", "/sessoes/gerar", { body: { de: "2030-01-01", ate: "2030-01-31" }, status: 200 })
+    await chamar("GET", "/sessoes", { query: "de=2030-01-01&ate=2030-01-31", status: 200 })
+    await chamar("GET", "/sessoes", { auth: professor, query: "de=2030-01-01&ate=2030-01-31", status: 200 })
+
+    const sessao = await chamar("POST", "/sessoes", {
+      status: 201,
+      body: {
+        oficinaId: ids.oficina,
+        turmaId: ids.turma,
+        data: hoje,
+        horaInicio: "14:00",
+        horaFim: "15:00",
+        professorIds: [professor.usuario.id],
+      },
+    })
+    ids.sessao = sessao.body.sessao.id
+    const s = { id: ids.sessao }
+    await chamar("GET", "/sessoes/{id}", { params: s, status: 200 })
+    await chamar("GET", "/sessoes/{id}", { auth: professor, params: s, status: 200 })
+    await chamar("PUT", "/sessoes/{id}", { params: s, body: { observacao: "Trazer quimono" }, status: 200 })
+    await chamar("PUT", "/sessoes/{id}/professores", {
+      params: s,
+      body: { professorIds: [professor.usuario.id] },
+      status: 200,
+    })
+
+    const avulsa = await chamar("POST", "/sessoes", {
+      status: 201,
+      body: { oficinaId: ids.oficina, turmaId: ids.turma, data: "2030-02-01", horaInicio: "10:00", horaFim: "11:00" },
+    })
+    await chamar("DELETE", "/sessoes/{id}", { params: { id: avulsa.body.sessao.id }, status: 200 })
+  })
+
+  it("chamada, justificativas e registros de aula", async () => {
+    const s = { id: ids.sessao }
+    await chamar("POST", "/sessoes/{id}/chamada", { auth: professor, params: s, status: 200 })
+    const marcada = await chamar("PUT", "/sessoes/{id}/presencas", {
+      auth: professor,
+      params: s,
+      body: { presencas: [{ criancaId: ids.crianca, status: "FALTOU" }] },
+      status: 200,
+    })
+    const presencaId = marcada.body.presencas[0].id
+    await chamar("POST", "/presencas/{presencaId}/justificativa", {
+      auth: professor,
+      params: { presencaId },
+      body: { motivo: "Consulta médica" },
+      status: 200,
+    })
+    await chamar("GET", "/sessoes/{id}/presencas", { params: s, status: 200 })
+    const fila = await chamar("GET", "/justificativas", { status: 200 })
+    await chamar("PUT", "/justificativas/{id}/avaliacao", {
+      params: { id: fila.body.data[0].id },
+      body: { status: "APROVADA" },
+      status: 200,
+    })
+    await chamar("GET", "/justificativas", { auth: professor, status: 403 })
+
+    await chamar("PUT", "/sessoes/{id}/presencas", {
+      auth: professor,
+      params: s,
+      body: { presencas: [{ criancaId: ids.crianca, status: "PRESENTE" }] },
+      status: 200,
+    })
+    const registro = await chamar("POST", "/registros-aula", {
+      auth: professor,
+      body: { criancaId: ids.crianca, sessaoId: ids.sessao, nota: 8.5, observacao: "Ótima participação." },
+      status: 201,
+    })
+    const r = { id: registro.body.registro.id }
+    await chamar("GET", "/registros-aula", { auth: professor, status: 200 })
+    await chamar("GET", "/registros-aula/{id}", { params: r, status: 200 })
+    await chamar("PUT", "/registros-aula/{id}", { auth: professor, params: r, body: { nota: 9 }, status: 200 })
+    await chamar("DELETE", "/registros-aula/{id}", { params: r, status: 200 })
+  })
+
+  it("nutrição e relatórios", async () => {
+    const medida = await chamar("POST", "/nutricao/registros", {
+      body: { criancaId: ids.crianca, pesoKg: 31.4, alturaM: 1.36, data: hoje },
+      status: 201,
+    })
+    await chamar("GET", "/nutricao/registros", { query: `criancaId=${ids.crianca}`, status: 200 })
+    await chamar("POST", "/nutricao/registros", {
+      body: { criancaId: ids.crianca, pesoKg: 32, alturaM: 1.37 },
+      status: 201,
+    })
+    await chamar("DELETE", "/nutricao/registros/{id}", { params: { id: medida.body.registro.id }, status: 200 })
+    const alerta = await chamar("POST", "/nutricao/alertas", {
+      body: { criancaId: ids.crianca, descricao: "Perda de peso após as férias." },
+      status: 201,
+    })
+    await chamar("GET", "/nutricao/alertas", { status: 200 })
+    await chamar("PUT", "/nutricao/alertas/{id}/resolucao", { params: { id: alerta.body.alerta.id }, status: 200 })
+    await chamar("POST", "/nutricao/alertas", {
+      body: { criancaId: ids.crianca, descricao: "Acompanhar." },
+      status: 201,
+    })
+
+    await chamar("GET", "/relatorios/dashboard", { auth: professor, status: 200 })
+    await chamar("GET", "/relatorios/dashboard", { status: 200 })
+    await chamar("GET", "/relatorios/dashboard", { auth: admin, status: 200 })
+    await chamar("GET", "/relatorios/analise-social", { status: 200 })
+    await chamar("GET", "/relatorios/analise-social", { auth: professor, status: 403 })
+    await chamar("GET", "/relatorios/frequencia", { query: "agrupar=oficina", status: 200 })
+    await chamar("GET", "/relatorios/criancas/{id}", { params: { id: ids.crianca }, status: 200 })
+    await chamar("GET", "/dominios", { status: 200 })
+  })
+
+  it("transferência e desativação ao final", async () => {
+    const p = { id: ids.crianca }
+    await chamar("POST", "/criancas/{id}/transferencias", {
+      params: p,
+      body: { turmaId: ids.turma2, motivo: "Idade" },
+      status: 201,
+    })
+    await chamar("GET", "/criancas/{id}/transferencias", { params: p, status: 200 })
+    await chamar("DELETE", "/horarios/{id}", { params: { id: ids.horario }, status: 200 })
+    await chamar("DELETE", "/turmas/{id}", { params: { id: ids.turma }, status: 200 })
+  })
+})
+
+afterAll(() => {
+  // Garante que nenhuma rota documentada ficou sem ser exercitada com sucesso.
+  const faltando = operacoesDocumentadas.filter((op) => !operacoesCobertas.has(op))
+  expect(faltando, `Operações sem teste de contrato: ${faltando.join(", ")}`).toEqual([])
+})
