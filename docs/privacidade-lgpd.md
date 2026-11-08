@@ -1,0 +1,38 @@
+# Privacidade e LGPD
+
+O sistema guarda dados pessoais de **crianças e adolescentes** e de suas famílias. Pela LGPD (art. 14), esses dados exigem o melhor interesse da criança e o consentimento de pelo menos um dos responsáveis legais. Vários campos são **dados sensíveis**, como saúde, raça/cor e deficiência.
+
+## Consentimento
+
+- `POST /criancas` só cadastra quando `consentimentoLgpd` é `true`. A API grava a data do consentimento em `consentimentoLgpdData`.
+- O termo assinado pelos responsáveis fica sob guarda da instituição. O sistema registra apenas que o consentimento foi dado e quando.
+
+## Dados por categoria
+
+| Categoria          | Campos                                                                                         | Sensível |
+| ------------------ | ---------------------------------------------------------------------------------------------- | -------- |
+| Identificação      | nome, nome social, nascimento, CPF, RG, naturalidade                                           | —        |
+| Contato e endereço | rua, bairro, cidade, CEP, telefone, responsáveis                                               | —        |
+| Socioeconômicos    | Bolsa Família, escolaridade e profissão dos pais, pessoas na casa, tipo de moradia, transporte | —        |
+| Raça/cor           | `corRaca`                                                                                      | **Sim**  |
+| Saúde              | deficiência, condições médicas, medicamentos, restrições alimentares, convênio, peso e altura  | **Sim**  |
+| Acompanhamento     | histórico, presenças, registros de aula, justificativas                                        | —        |
+
+## Quem vê o quê
+
+| Dado                                  | ADMIN e COORDENADOR                               | PROFESSOR                                                   |
+| ------------------------------------- | ------------------------------------------------- | ----------------------------------------------------------- |
+| Lista de alunos                       | Completa, com bairro, Bolsa Família e deficiência | Básica: nome, idade, série e turma                          |
+| Ficha                                 | Completa, com índice de vulnerabilidade           | Reduzida: **sem** CPF, RG, endereço e dados socioeconômicos |
+| Saúde e restrições                    | Sim                                               | **Sim**, por segurança durante as atividades                |
+| Responsáveis e quem pode buscar       | Sim                                               | Sim                                                         |
+| Análise social, frequência e nutrição | Sim                                               | Não                                                         |
+
+## Práticas obrigatórias
+
+- **Minimização:** cada rota devolve só o necessário para o perfil. Para isso existem os `select` separados por perfil em `crianca.service.ts`. Um campo novo precisa ser classificado nesta tabela antes de ser exposto ao professor.
+- **Dados reais:** nunca use dados reais em código, testes, seeds, issues, PRs, logs ou capturas de tela.
+- **Logs:** não registre corpos de requisição com dados pessoais. O `errorHandler` registra apenas o erro.
+- **Exportações:** relatórios exportados, como o PDF da análise social, não incluem CPF, RG nem endereço.
+- **Exclusão:** crianças são desligadas, e não apagadas, para preservar o histórico ([ADR 0002](adr/0002-desativar-em-vez-de-apagar.md)). Um pedido de eliminação de dados feito pelo titular deve ser tratado pela coordenação, caso a caso, com apoio técnico.
+- **Ranking de comportamento:** a divulgação das listas, planejada em [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12), precisa estar coberta pelo consentimento. As listas nunca mostram os piores colocados.
