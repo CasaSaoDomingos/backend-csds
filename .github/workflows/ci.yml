@@ -65,6 +65,9 @@ jobs:
       - name: Documentação
         run: npm run docs:check
 
+      - name: Contrato OpenAPI (lint e geração de tipos)
+        run: npm run openapi:lint && npm run openapi:types
+
       - name: Testes e cobertura
         run: npm run test:coverage
 

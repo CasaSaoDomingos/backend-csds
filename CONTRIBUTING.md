@@ -20,7 +20,7 @@ Não faça push direto em `main` nem em `dev`. No plano atual do GitHub, a organ
 2. Faça commits pequenos e com um único assunto.
 3. Antes de abrir o PR, rode localmente:
    ```bash
-   npm run typecheck && npm run lint && npm run format:check && npm test && npm run docs:check
+   npm run typecheck && npm run lint && npm run format:check && npm test && npm run docs:check && npm run openapi:lint
    ```
 4. Abra o PR para `dev`, preenchendo o template e citando a issue.
 5. Faça o merge só depois que a CI passar.
@@ -62,6 +62,7 @@ Toda regra de negócio nova ou alterada precisa de teste. Veja [docs/testes.md](
 
 A documentação é atualizada **no mesmo PR** da mudança:
 
+- uma rota nova ou alterada entra em [`docs/openapi.yaml`](docs/openapi.yaml) e no [teste de contrato](tests/integration/contrato.test.ts);
 - uma rota nova entra na tabela do módulo, em `docs/regras-de-negocio/`, e na matriz de [permissões](docs/autenticacao-e-permissoes.md);
 - uma variável de ambiente nova entra no `.env.example` e em [configuração](docs/configuracao.md);
 - uma decisão de arquitetura entra como um novo [ADR](docs/adr/README.md).

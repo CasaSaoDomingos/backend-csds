@@ -7,7 +7,7 @@
 | Só administradores cadastram usuários                    | `POST /usuarios`, exclusivo de ADMIN. Não há cadastro público.                  |
 | Nome completo, e-mail, senha e confirmação obrigatórios  | `nome` (nome e sobrenome), `email`, `senha` e `confirmarSenha`                  |
 | Perfis                                                   | `role`: `PROFESSOR`, `COORDENADOR` ou `ADMIN`                                   |
-| E-mail único                                             | Verificado no service e por índice único no banco                               |
+| E-mail único                                             | Verificado no service (400) e por índice único no banco                         |
 | Senha de 8 a 72 caracteres, igual à confirmação          | Vale no cadastro e na troca de senha                                            |
 | Trocar a própria senha exige a senha atual               | `senhaAtual`. Um token roubado não basta para trocar a senha.                   |
 | Quem não é ADMIN não muda perfil nem status              | Nem os próprios (403)                                                           |

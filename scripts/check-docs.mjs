@@ -1,10 +1,12 @@
 // Verifica a documentação:
 // 1. Links internos de Markdown apontam para arquivos e títulos que existem.
-// 2. Toda rota registrada em src/routes aparece na matriz de permissões e na
-//    documentação de regras de negócio.
+// 2. Toda rota registrada em src/routes aparece na matriz de permissões, na
+//    documentação de regras de negócio e no contrato OpenAPI (docs/openapi.yaml),
+//    e o contrato não descreve rotas que não existem.
 // Uso: npm run docs:check
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
 import { dirname, join, relative, resolve } from "node:path"
+import { parse } from "yaml"
 
 const raiz = resolve(import.meta.dirname, "..")
 const erros = []
@@ -72,8 +74,21 @@ for (const { metodo, caminho } of rotas) {
   if (!regras.includes(marcado)) erros.push(`${metodo} ${caminho}: ausente em docs/regras-de-negocio/`)
 }
 
+const contrato = parse(readFileSync(join(raiz, "docs/openapi.yaml"), "utf8"))
+const noContrato = new Set(
+  Object.entries(contrato.paths).flatMap(([caminho, item]) =>
+    Object.keys(item)
+      .filter((chave) => ["get", "post", "put", "delete", "patch"].includes(chave))
+      .map((metodo) => `${metodo.toUpperCase()} ${caminho}`),
+  ),
+)
+const noCodigo = new Set(rotas.map(({ metodo, caminho }) => `${metodo} ${caminho.replace(/:([A-Za-z]+)/g, "{$1}")}`))
+for (const rota of noCodigo) if (!noContrato.has(rota)) erros.push(`${rota}: ausente em docs/openapi.yaml`)
+for (const rota of noContrato)
+  if (!noCodigo.has(rota)) erros.push(`${rota}: está em docs/openapi.yaml, mas não existe no código`)
+
 if (erros.length > 0) {
   console.error(`Documentação com ${erros.length} problema(s):\n- ${erros.join("\n- ")}`)
   process.exit(1)
 }
-console.log(`Documentação OK: ${arquivos.length} arquivos e ${rotas.length} rotas conferidos.`)
+console.log(`Documentação OK: ${arquivos.length} arquivos, ${rotas.length} rotas e o contrato OpenAPI conferidos.`)
