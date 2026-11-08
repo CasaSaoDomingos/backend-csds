@@ -78,7 +78,7 @@ export class CriancaController {
       const vinculo = await criancaService.updateVinculo(
         req.params.id as string,
         req.params.responsavelId as string,
-        req.body
+        req.body,
       )
       res.status(200).json({ message: "Vínculo atualizado com sucesso.", vinculo })
     } catch (error) {

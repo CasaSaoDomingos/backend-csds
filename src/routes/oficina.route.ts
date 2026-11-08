@@ -13,8 +13,14 @@ oficinaRoutes.get("/", (req, res, next) => oficinaController.getAll(req, res, ne
 oficinaRoutes.get("/:id", (req, res, next) => oficinaController.getById(req, res, next))
 
 // Escrita: só coordenação.
-oficinaRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => oficinaController.create(req, res, next))
-oficinaRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => oficinaController.update(req, res, next))
-oficinaRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) => oficinaController.delete(req, res, next))
+oficinaRoutes.post("/", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  oficinaController.create(req, res, next),
+)
+oficinaRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  oficinaController.update(req, res, next),
+)
+oficinaRoutes.delete("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  oficinaController.delete(req, res, next),
+)
 
 export default oficinaRoutes

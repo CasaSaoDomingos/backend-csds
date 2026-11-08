@@ -10,7 +10,8 @@ export interface DominioData {
   precaria?: unknown
 }
 
-const naturalCompare = (a: string, b: string): number => a.localeCompare(b, "pt-BR", { numeric: true, sensitivity: "base" })
+const naturalCompare = (a: string, b: string): number =>
+  a.localeCompare(b, "pt-BR", { numeric: true, sensitivity: "base" })
 
 // Valores distintos (sem diferenciar maiúsculas) de uma coluna de texto dos alunos.
 const distinctTexto = async (campo: "serie" | "bairro"): Promise<string[]> => {

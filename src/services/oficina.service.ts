@@ -1,12 +1,6 @@
 import { prisma } from "../lib/prisma"
 import { AppError } from "../middlewares/error.middleware"
-import {
-  parseBooleanQuery,
-  slugify,
-  validateBoolean,
-  validateOptionalText,
-  validateText,
-} from "../lib/validators"
+import { parseBooleanQuery, slugify, validateBoolean, validateOptionalText, validateText } from "../lib/validators"
 
 export interface CreateOficinaData {
   nome: string

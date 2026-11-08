@@ -18,7 +18,7 @@ export interface AuthenticatedRequest extends Request {
 export const authenticateUser = async (
   req: AuthenticatedRequest,
   _res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const authHeader = req.headers.authorization

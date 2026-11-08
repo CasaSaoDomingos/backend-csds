@@ -1,12 +1,15 @@
 ## O que muda
+
 <!-- Descreva a mudança e o motivo. -->
 
 Closes #
 
 ## Como testar
+
 <!-- Passos para conferir a mudança. -->
 
 ## Checklist
+
 - [ ] A branch segue o padrão `feat/*`, `fix/*`, `docs/*` ou `chore/*` e aponta para `dev`.
 - [ ] `npx tsc --noEmit` passa.
 - [ ] Testes criados ou atualizados, quando aplicável.

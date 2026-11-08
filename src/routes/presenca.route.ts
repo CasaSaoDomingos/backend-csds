@@ -9,6 +9,8 @@ const justificativaController = new JustificativaController()
 presencaRoutes.use(authenticateUser)
 
 // Justificar uma falta: professor escalado na sessão ou coordenação (conferido no service).
-presencaRoutes.post("/:presencaId/justificativa", (req, res, next) => justificativaController.justificarFalta(req, res, next))
+presencaRoutes.post("/:presencaId/justificativa", (req, res, next) =>
+  justificativaController.justificarFalta(req, res, next),
+)
 
 export default presencaRoutes

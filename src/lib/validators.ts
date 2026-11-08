@@ -181,8 +181,33 @@ export const validateOptionalCep = (value: unknown): string | null => {
 }
 
 const UFS = [
-  "AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA",
-  "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO",
+  "AC",
+  "AL",
+  "AP",
+  "AM",
+  "BA",
+  "CE",
+  "DF",
+  "ES",
+  "GO",
+  "MA",
+  "MT",
+  "MS",
+  "MG",
+  "PA",
+  "PB",
+  "PR",
+  "PE",
+  "PI",
+  "RJ",
+  "RN",
+  "RS",
+  "RO",
+  "RR",
+  "SC",
+  "SP",
+  "SE",
+  "TO",
 ] as const
 
 export const validateOptionalUf = (value: unknown, label = "A UF"): string | null => {
@@ -222,7 +247,11 @@ export const parseIntQuery = (value: unknown, label: string, min: number, max: n
 }
 
 // Valor de uma lista fixa (ex.: sexo, cor/raça). Opcional: vazio vira null.
-export const validateOptionalOneOf = <T extends string>(value: unknown, allowed: readonly T[], label: string): T | null => {
+export const validateOptionalOneOf = <T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  label: string,
+): T | null => {
   if (value === undefined || value === null || value === "") return null
   return validateEnum(value, allowed, label)
 }
