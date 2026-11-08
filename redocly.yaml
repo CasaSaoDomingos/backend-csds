@@ -1,0 +1,7 @@
+extends:
+  - recommended
+rules:
+  # O único servidor declarado é o de desenvolvimento local.
+  no-server-example.com: off
+  # Código de uso interno da instituição, sem licença pública.
+  info-license: off
