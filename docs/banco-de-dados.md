@@ -47,14 +47,14 @@ erDiagram
 
 | Entidade                                            | Tabela                                                     | Papel                                                                                                |
 | --------------------------------------------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `Usuario`                                           | `usuarios`                                                 | Pessoas da equipe. `role` é `ADMIN`, `COORDENADOR` ou `PROFESSOR`.                                   |
+| `Usuario`                                           | `usuarios`                                                 | Pessoas da equipe, com telefone opcional. `role` é `ADMIN`, `COORDENADOR` ou `PROFESSOR`.            |
 | `Turma`                                             | `turmas`                                                   | Agrupamento das crianças, hoje Manhã e Tarde. Catálogo dinâmico.                                     |
 | `Crianca`                                           | `criancas`                                                 | Ficha cadastral completa. Veja [alunos](regras-de-negocio/alunos-e-historico.md).                    |
 | `Escolaridade`, `TipoMoradia`, `RestricaoAlimentar` | `escolaridades`, `tipos_moradia`, `restricoes_alimentares` | Domínios configuráveis da ficha. `baixa` e `precaria` alimentam o índice de vulnerabilidade.         |
 | `HistoricoAluno`                                    | `historico_aluno`                                          | Linha do tempo **imutável** da criança.                                                              |
 | `TransferenciaTurma`                                | `transferencias_turma`                                     | Trocas de turma, com o motivo.                                                                       |
 | `Responsavel` e `CriancaResponsavel`                | `responsaveis`, `criancas_responsaveis`                    | Responsáveis e o vínculo com a criança: parentesco, principal, emergência e autorização para buscar. |
-| `Oficina`                                           | `oficinas`                                                 | Catálogo de oficinas. Não guarda dia, hora nem professor.                                            |
+| `Oficina`                                           | `oficinas`                                                 | Catálogo de oficinas, com local opcional. Não guarda dia, hora nem professor.                        |
 | `MatriculaOficina`                                  | `matriculas_oficinas`                                      | Matrícula da criança na oficina: `ATIVA`, `PAUSADA` ou `ENCERRADA`.                                  |
 | `HorarioRecorrente` e `HorarioProfessor`            | `horarios_recorrentes`, `horarios_professores`             | Modelo semanal, usado para gerar as sessões.                                                         |
 | `DiaNaoLetivo`                                      | `dias_nao_letivos`                                         | Feriados e recessos, para uma turma ou para todas.                                                   |

@@ -10,7 +10,9 @@
 ## Oficinas
 
 - Catálogo dinâmico, com `nome` único e `slug` gerado a partir do nome (por exemplo, "Judô Infantil" vira `judo-infantil`).
+- `local` (opcional, até 150 caracteres) diz onde a oficina acontece, como "Quadra" ou "Sala 2".
 - A oficina **não** guarda dia, hora, turma nem professor: isso fica nos [horários e sessões](calendario.md).
+- O detalhe (`GET /oficinas/:id`) traz os **professores** da oficina e a contagem de **matrículas** por status. Os professores saem dos horários recorrentes ativos e vigentes (sem fim de vigência ou com fim a partir de hoje), contando só usuários ativos. Não existe outra tabela de vínculo, para não haver duas fontes de verdade.
 - `DELETE /oficinas/:id` desativa a oficina (`ativa = false`), preservando o histórico.
 
 ## Matrículas
@@ -30,9 +32,9 @@
 | POST   | `/turmas`                    | Coord. | `{ nome }`                                                         |
 | PUT    | `/turmas/:id`                | Coord. | `{ nome?, ativa? }`                                                |
 | DELETE | `/turmas/:id`                | Coord. | Desativa                                                           |
-| GET    | `/oficinas`, `/oficinas/:id` | todos  | Lista (filtro `ativa`) e detalhe                                   |
-| POST   | `/oficinas`                  | Coord. | `{ nome, descricao? }`                                             |
-| PUT    | `/oficinas/:id`              | Coord. | `{ nome?, descricao?, ativa? }`                                    |
+| GET    | `/oficinas`, `/oficinas/:id` | todos  | Lista (filtro `ativa`) e detalhe, com professores e matrículas     |
+| POST   | `/oficinas`                  | Coord. | `{ nome, descricao?, local? }`                                     |
+| PUT    | `/oficinas/:id`              | Coord. | `{ nome?, descricao?, local?, ativa? }`                            |
 | DELETE | `/oficinas/:id`              | Coord. | Desativa                                                           |
 | GET    | `/matriculas`                | todos  | Lista (filtros `criancaId`, `oficinaId` e `status`, com paginação) |
 | GET    | `/matriculas/:id`            | todos  | Detalhe                                                            |

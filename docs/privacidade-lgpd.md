@@ -28,6 +28,10 @@ O sistema guarda dados pessoais de **crianças e adolescentes** e de suas famíl
 | Responsáveis e quem pode buscar       | Sim                                               | Sim                                                         |
 | Análise social, frequência e nutrição | Sim                                               | Não                                                         |
 
+## Dados da equipe
+
+Usuários têm nome, e-mail e telefone opcional. A lista completa de usuários é exclusiva de ADMIN. A coordenação vê o contato apenas dos professores ativos (`GET /usuarios/professores`), e o detalhe da oficina mostra só o nome dos professores.
+
 ## Práticas obrigatórias
 
 - **Minimização:** cada rota devolve só o necessário para o perfil. Para isso existem os `select` separados por perfil em `crianca.service.ts`. Um campo novo precisa ser classificado nesta tabela antes de ser exposto ao professor.

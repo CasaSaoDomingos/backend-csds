@@ -2,6 +2,7 @@ import bcrypt from "bcrypt"
 import { prisma } from "../lib/prisma"
 import { AppError } from "../middlewares/error.middleware"
 import { AuthUser, Role } from "../middlewares/auth.middleware"
+import { validateOptionalCelular } from "../lib/validators"
 import { BCRYPT_COST } from "./auth.service"
 
 const ROLES: Role[] = ["PROFESSOR", "COORDENADOR", "ADMIN"]
@@ -10,6 +11,7 @@ const MIN_SENHA = 8
 export interface CreateUserData {
   nome: string
   email: string
+  telefone?: string | null
   senha: string
   confirmarSenha: string
   role?: string
@@ -18,6 +20,7 @@ export interface CreateUserData {
 export interface UpdateUserData {
   nome?: string
   email?: string
+  telefone?: string | null
   senha?: string
   confirmarSenha?: string
   senhaAtual?: string
@@ -29,6 +32,7 @@ const usuarioSelect = {
   id: true,
   nome: true,
   email: true,
+  telefone: true,
   role: true,
   ativo: true,
   ultimoLoginEm: true,
@@ -92,6 +96,16 @@ export class UserService {
     return prisma.usuario.findMany({ select: usuarioSelect, orderBy: { createdAt: "desc" } })
   }
 
+  // Para formulários da coordenação (ex.: escolher o professor de um horário) sem expor
+  // a lista completa de usuários, que é exclusiva de ADMIN.
+  public async getProfessores() {
+    return prisma.usuario.findMany({
+      where: { role: "PROFESSOR", ativo: true },
+      select: { id: true, nome: true, email: true, telefone: true },
+      orderBy: { nome: "asc" },
+    })
+  }
+
   public async getUserById(id: string) {
     const user = await prisma.usuario.findUnique({ where: { id }, select: usuarioSelect })
     if (!user) {
@@ -104,6 +118,7 @@ export class UserService {
   public async createUser(actor: AuthUser, data: CreateUserData) {
     const nome = validateNome(data?.nome)
     const email = normalizeEmail(data?.email)
+    const telefone = validateOptionalCelular(data?.telefone)
     const senha = validateSenha(data?.senha)
     validateConfirmacao(senha, data?.confirmarSenha)
     const role = data.role === undefined ? "PROFESSOR" : validateRole(data.role)
@@ -115,7 +130,7 @@ export class UserService {
     const senhaHash = await bcrypt.hash(senha, BCRYPT_COST)
 
     return prisma.usuario.create({
-      data: { nome, email, senhaHash, role, criadoPorId: actor.id },
+      data: { nome, email, telefone, senhaHash, role, criadoPorId: actor.id },
       select: usuarioSelect,
     })
   }
@@ -151,6 +166,8 @@ export class UserService {
         payload.email = email
       }
     }
+
+    if (data.telefone !== undefined) payload.telefone = validateOptionalCelular(data.telefone)
 
     if (data.role !== undefined) {
       const role = validateRole(data.role)

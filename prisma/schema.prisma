@@ -52,6 +52,7 @@ model Usuario {
   id        String  @id @default(uuid())
   nome      String
   email     String  @unique
+  telefone  String? @db.VarChar(11) // só dígitos, com DDD
   senhaHash String
   role      String  @default("PROFESSOR") @db.VarChar(20)
   ativo     Boolean @default(true)
@@ -349,6 +350,7 @@ model Oficina {
   nome      String  @unique
   slug      String  @unique // ex.: "judo", "reforco-pedagogico"
   descricao String? @db.Text
+  local     String? @db.VarChar(150) // onde a oficina acontece (ex.: "Quadra", "Sala 2")
   ativa     Boolean @default(true)
 
   matriculas    MatriculaOficina[]
