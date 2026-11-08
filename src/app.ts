@@ -2,10 +2,17 @@ import express from "express"
 import cors from "cors"
 import helmet from "helmet"
 import { env } from "./lib/env"
+import { apiDocsEnabled, createApiDocsRouter } from "./lib/api-docs"
 import routes from "./routes/index"
 import { errorHandler } from "./middlewares/error.middleware"
 
 const app = express()
+
+// Documentação interativa (Swagger UI), só fora de produção. Fica antes do helmet porque
+// a política de segurança de conteúdo padrão bloqueia os scripts da página.
+if (apiDocsEnabled()) {
+  app.use("/docs", createApiDocsRouter())
+}
 
 app.use(helmet())
 app.use(cors({ origin: env.corsOrigins.length > 0 ? env.corsOrigins : false }))
