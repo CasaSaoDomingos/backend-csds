@@ -1,15 +1,25 @@
 import { prisma } from "../lib/prisma"
 import { AppError } from "../middlewares/error.middleware"
-import { parseBooleanQuery, slugify, validateBoolean, validateOptionalText, validateText } from "../lib/validators"
+import { todayDateOnly } from "../lib/datetime"
+import {
+  parseBooleanQuery,
+  slugify,
+  validateBoolean,
+  validateOptionalShortText,
+  validateOptionalText,
+  validateText,
+} from "../lib/validators"
 
 export interface CreateOficinaData {
   nome: string
   descricao?: string | null
+  local?: string | null
 }
 
 export interface UpdateOficinaData {
   nome?: string
   descricao?: string | null
+  local?: string | null
   ativa?: boolean
 }
 
@@ -18,6 +28,7 @@ const oficinaSelect = {
   nome: true,
   slug: true,
   descricao: true,
+  local: true,
   ativa: true,
   createdAt: true,
   updatedAt: true,
@@ -33,17 +44,41 @@ export class OficinaService {
     })
   }
 
+  // Detalhe: os professores saem dos horários recorrentes vigentes (não há outra tabela de
+  // vínculo, para não haver duas fontes de verdade) e as matrículas vêm contadas por status.
   public async getOficinaById(id: string) {
     const oficina = await prisma.oficina.findUnique({ where: { id }, select: oficinaSelect })
     if (!oficina) {
       throw new AppError("Oficina não encontrada.", 404)
     }
-    return oficina
+
+    const hoje = todayDateOnly()
+    const [professores, porStatus] = await Promise.all([
+      prisma.usuario.findMany({
+        where: {
+          ativo: true,
+          horariosProfessor: {
+            some: {
+              horario: { oficinaId: id, ativo: true, OR: [{ vigenteAte: null }, { vigenteAte: { gte: hoje } }] },
+            },
+          },
+        },
+        select: { id: true, nome: true },
+        orderBy: { nome: "asc" },
+      }),
+      prisma.matriculaOficina.groupBy({ by: ["status"], where: { oficinaId: id }, _count: { _all: true } }),
+    ])
+
+    const matriculas = { ATIVA: 0, PAUSADA: 0, ENCERRADA: 0 }
+    for (const grupo of porStatus) matriculas[grupo.status] = grupo._count._all
+
+    return { ...oficina, professores, matriculas }
   }
 
   public async createOficina(data: CreateOficinaData) {
     const nome = validateText(data?.nome, "O nome da oficina", 2, 100)
     const descricao = validateOptionalText(data?.descricao, "A descrição")
+    const local = validateOptionalShortText(data?.local, "O local", 150)
     const slug = slugify(nome)
 
     if (!slug) {
@@ -54,7 +89,7 @@ export class OficinaService {
       throw new AppError("Já existe uma oficina com este nome.", 400)
     }
 
-    return prisma.oficina.create({ data: { nome, slug, descricao }, select: oficinaSelect })
+    return prisma.oficina.create({ data: { nome, slug, descricao, local }, select: oficinaSelect })
   }
 
   // O slug é identificador estável: não muda quando a oficina é renomeada.
@@ -78,6 +113,10 @@ export class OficinaService {
 
     if (data?.descricao !== undefined) {
       payload.descricao = validateOptionalText(data.descricao, "A descrição")
+    }
+
+    if (data?.local !== undefined) {
+      payload.local = validateOptionalShortText(data.local, "O local", 150)
     }
 
     if (data?.ativa !== undefined) {

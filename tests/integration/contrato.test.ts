@@ -69,9 +69,17 @@ describe("contrato OpenAPI: todas as rotas", () => {
 
     await chamar("GET", "/usuarios", { auth: admin, status: 200 })
     await chamar("GET", "/usuarios", { auth: professor, status: 403 })
+    await chamar("GET", "/usuarios/professores", { status: 200 })
+    await chamar("GET", "/usuarios/professores", { auth: professor, status: 403 })
     const criado = await chamar("POST", "/usuarios", {
       auth: admin,
-      body: { nome: "Nova Pessoa", email: "nova@teste.org", senha: "senha-forte-1", confirmarSenha: "senha-forte-1" },
+      body: {
+        nome: "Nova Pessoa",
+        email: "nova@teste.org",
+        telefone: "(83) 99999-0000",
+        senha: "senha-forte-1",
+        confirmarSenha: "senha-forte-1",
+      },
       status: 201,
     })
     ids.usuario = criado.body.usuario.id
@@ -89,7 +97,9 @@ describe("contrato OpenAPI: todas as rotas", () => {
     await chamar("GET", "/turmas/{id}", { params: { id: ids.turma }, status: 200 })
     await chamar("PUT", "/turmas/{id}", { params: { id: ids.turma }, body: { nome: "Manhã A" }, status: 200 })
 
-    ids.oficina = (await chamar("POST", "/oficinas", { body: { nome: "Judô" }, status: 201 })).body.oficina.id
+    ids.oficina = (
+      await chamar("POST", "/oficinas", { body: { nome: "Judô", local: "Quadra" }, status: 201 })
+    ).body.oficina.id
     const extra = (await chamar("POST", "/oficinas", { body: { nome: "Xadrez" }, status: 201 })).body.oficina.id
     await chamar("GET", "/oficinas", { status: 200 })
     await chamar("GET", "/oficinas/{id}", { params: { id: ids.oficina }, status: 200 })
@@ -239,6 +249,8 @@ describe("contrato OpenAPI: todas as rotas", () => {
     ids.horario = horario.body.horario.id
     const h = { id: ids.horario }
     await chamar("GET", "/horarios", { status: 200 })
+    const detalhe = await chamar("GET", "/oficinas/{id}", { params: { id: ids.oficina }, status: 200 })
+    expect(detalhe.body.professores).toEqual([{ id: professor.usuario.id, nome: professor.usuario.nome }])
     await chamar("GET", "/horarios/{id}", { params: h, status: 200 })
     await chamar("PUT", "/horarios/{id}", { params: h, body: { horaFim: "09:30" }, status: 200 })
     await chamar("PUT", "/horarios/{id}/professores", {

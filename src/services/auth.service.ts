@@ -18,6 +18,7 @@ const userSelect = {
   id: true,
   nome: true,
   email: true,
+  telefone: true,
   role: true,
   ativo: true,
   ultimoLoginEm: true,

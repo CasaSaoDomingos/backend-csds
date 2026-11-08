@@ -22,6 +22,14 @@ export class UsuarioController {
     }
   }
 
+  public async getProfessores(_req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      res.status(200).json(await userService.getProfessores())
+    } catch (error) {
+      next(error)
+    }
+  }
+
   public async getById(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       res.status(200).json(await userService.getUserById(req.params.id as string))

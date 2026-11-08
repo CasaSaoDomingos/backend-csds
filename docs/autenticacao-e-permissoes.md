@@ -50,6 +50,7 @@ Legenda:
 | POST              | `/auth/login`                                            | público              |
 | GET               | `/auth/me`                                               | todos                |
 | GET, POST         | `/usuarios`                                              | ADMIN                |
+| GET               | `/usuarios/professores`                                  | Coord.               |
 | GET, PUT          | `/usuarios/:id`                                          | ADMIN ou próprio (†) |
 | DELETE            | `/usuarios/:id`                                          | ADMIN (desativa) (†) |
 | GET               | `/turmas`, `/turmas/:id`                                 | todos                |

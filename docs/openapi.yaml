@@ -139,6 +139,7 @@ paths:
               properties:
                 nome: { type: string, description: Nome e sobrenome. }
                 email: { type: string, format: email }
+                telefone: { type: [string, "null"], description: "Celular com DDD (10 ou 11 dígitos). Opcional." }
                 senha: { type: string, minLength: 8, maxLength: 72 }
                 confirmarSenha: { type: string }
                 role: { $ref: "#/components/schemas/Role", description: "Padrão: PROFESSOR." }
@@ -158,6 +159,23 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erro" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+  /usuarios/professores:
+    get:
+      tags: [Usuários]
+      operationId: listarProfessores
+      summary: Listar professores ativos
+      description: |
+        Para os formulários da coordenação (ex.: escolher os professores de um horário),
+        sem expor a lista completa de usuários, que é exclusiva de ADMIN.
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Professores ativos, em ordem alfabética.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ProfessorContato" } }
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "403": { $ref: "#/components/responses/SemPermissao" }
   /usuarios/{id}:
@@ -193,6 +211,7 @@ paths:
               properties:
                 nome: { type: string }
                 email: { type: string, format: email }
+                telefone: { type: [string, "null"], description: "Celular com DDD. null ou vazio apaga." }
                 senha: { type: string, minLength: 8, maxLength: 72 }
                 confirmarSenha: { type: string }
                 senhaAtual: { type: string }
@@ -360,6 +379,7 @@ paths:
               properties:
                 nome: { type: string }
                 descricao: { type: [string, "null"] }
+                local: { type: [string, "null"], maxLength: 150, description: "Onde a oficina acontece." }
       responses:
         "201":
           description: Oficina criada.
@@ -381,13 +401,16 @@ paths:
       tags: [Oficinas]
       operationId: obterOficina
       summary: Detalhe de uma oficina
+      description: |
+        Inclui os professores (vindos dos horários recorrentes ativos e vigentes) e a
+        contagem de matrículas por status.
       x-perfis: [todos]
       responses:
         "200":
-          description: Oficina.
+          description: Oficina com professores e matrículas.
           content:
             application/json:
-              schema: { $ref: "#/components/schemas/Oficina" }
+              schema: { $ref: "#/components/schemas/OficinaDetalhe" }
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
     put:
@@ -404,6 +427,7 @@ paths:
               properties:
                 nome: { type: string }
                 descricao: { type: [string, "null"] }
+                local: { type: [string, "null"], maxLength: 150, description: "null ou vazio apaga." }
                 ativa: { type: boolean }
       responses:
         "200":
@@ -2212,11 +2236,12 @@ components:
     # ---------------------------------------------------------------- Usuários
     Usuario:
       type: object
-      required: [id, nome, email, role, ativo, ultimoLoginEm, criadoPor, createdAt, updatedAt]
+      required: [id, nome, email, telefone, role, ativo, ultimoLoginEm, criadoPor, createdAt, updatedAt]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         nome: { type: string }
         email: { type: string, format: email }
+        telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
         role: { $ref: "#/components/schemas/Role" }
         ativo: { type: boolean }
         ultimoLoginEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
@@ -2225,24 +2250,34 @@ components:
         updatedAt: { $ref: "#/components/schemas/DataHora" }
     Perfil:
       type: object
-      required: [id, nome, email, role, ativo, ultimoLoginEm, createdAt, updatedAt]
+      required: [id, nome, email, telefone, role, ativo, ultimoLoginEm, createdAt, updatedAt]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         nome: { type: string }
         email: { type: string, format: email }
+        telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
         role: { $ref: "#/components/schemas/Role" }
         ativo: { type: boolean }
         ultimoLoginEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
         createdAt: { $ref: "#/components/schemas/DataHora" }
         updatedAt: { $ref: "#/components/schemas/DataHora" }
-    UsuarioLogin:
-      description: Usuário devolvido no login (sem o hash da senha).
+    ProfessorContato:
       type: object
-      required: [id, nome, email, role, ativo, ultimoLoginEm, criadoPorId, createdAt, updatedAt]
+      required: [id, nome, email, telefone]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         nome: { type: string }
         email: { type: string, format: email }
+        telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
+    UsuarioLogin:
+      description: Usuário devolvido no login (sem o hash da senha).
+      type: object
+      required: [id, nome, email, telefone, role, ativo, ultimoLoginEm, criadoPorId, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        email: { type: string, format: email }
+        telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
         role: { $ref: "#/components/schemas/Role" }
         ativo: { type: boolean }
         ultimoLoginEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
@@ -2267,15 +2302,34 @@ components:
             criancas: { type: integer, description: Total de crianças vinculadas à turma. }
     Oficina:
       type: object
-      required: [id, nome, slug, descricao, ativa, createdAt, updatedAt]
+      required: [id, nome, slug, descricao, local, ativa, createdAt, updatedAt]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         nome: { type: string }
         slug: { type: string, example: judo-infantil }
         descricao: { type: [string, "null"] }
+        local: { type: [string, "null"], example: Quadra }
         ativa: { type: boolean }
         createdAt: { $ref: "#/components/schemas/DataHora" }
         updatedAt: { $ref: "#/components/schemas/DataHora" }
+    OficinaDetalhe:
+      allOf:
+        - $ref: "#/components/schemas/Oficina"
+        - type: object
+          required: [professores, matriculas]
+          properties:
+            professores:
+              description: Professores ativos com horário recorrente ativo e vigente na oficina.
+              type: array
+              items: { $ref: "#/components/schemas/Ref" }
+            matriculas:
+              description: Total de matrículas por status.
+              type: object
+              required: [ATIVA, PAUSADA, ENCERRADA]
+              properties:
+                ATIVA: { type: integer }
+                PAUSADA: { type: integer }
+                ENCERRADA: { type: integer }
     Matricula:
       type: object
       required: [id, status, inicioEm, encerradaEm, createdAt, updatedAt, crianca, oficina, alteradoPor]
