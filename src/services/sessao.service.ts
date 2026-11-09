@@ -20,6 +20,7 @@ import {
   validateOptionalText,
   validateRequiredId,
 } from "../lib/validators"
+import { alteracoesEntre, comAuditoria, registrarAuditoria } from "../lib/auditoria"
 
 const STATUS_SESSAO = Object.values(StatusSessao)
 const MAX_DIAS_GERACAO = 366
@@ -212,19 +213,28 @@ export class SessaoService {
     await assertProfessoresValidos(professorIds)
     await assertProfessoresLivres(professorIds, dia, horaInicio, horaFim)
 
-    const sessao = await prisma.sessaoOficina.create({
-      data: {
-        oficinaId,
-        turmaId,
-        data: dia,
-        horaInicio,
-        horaFim,
-        observacao,
-        criadaPorId: actor.id,
-        professores: { create: professorIds.map((professorId) => ({ professorId })) },
-      },
-      select: sessaoSelect,
-    })
+    const sessao = await comAuditoria(
+      (tx) =>
+        tx.sessaoOficina.create({
+          data: {
+            oficinaId,
+            turmaId,
+            data: dia,
+            horaInicio,
+            horaFim,
+            observacao,
+            criadaPorId: actor.id,
+            professores: { create: professorIds.map((professorId) => ({ professorId })) },
+          },
+          select: sessaoSelect,
+        }),
+      (criada) => ({
+        acao: "CRIAR",
+        entidade: "sessao",
+        entidadeId: criada.id,
+        descricao: `Sessão avulsa em ${toDateString(dia)}, ${horaInicio} às ${horaFim}.`,
+      }),
+    )
 
     return formatSessao(sessao)
   }
@@ -362,6 +372,13 @@ export class SessaoService {
           await tx.sessaoProfessor.createMany({ data: vinculos })
         }
 
+        if (idsCriados.size > 0) {
+          await registrarAuditoria(tx, {
+            acao: "GERAR",
+            entidade: "sessao",
+            descricao: `${idsCriados.size} sessão(ões) gerada(s) de ${toDateString(de)} a ${toDateString(ate)}.`,
+          })
+        }
         return idsCriados.size
       },
       { timeout: 30000 },
@@ -420,6 +437,12 @@ export class SessaoService {
       if (trocouTurmaOuOficina) {
         await tx.presenca.deleteMany({ where: { sessaoId: id, status: "PENDENTE" } })
       }
+      await registrarAuditoria(tx, {
+        acao: "EDITAR",
+        entidade: "sessao",
+        entidadeId: id,
+        alteracoes: alteracoesEntre(sessao, payload),
+      })
       return tx.sessaoOficina.update({ where: { id }, data: payload, select: sessaoSelect })
     })
 
@@ -491,6 +514,13 @@ export class SessaoService {
             : {}),
         },
       })
+      await registrarAuditoria(tx, {
+        acao: "REMARCAR",
+        entidade: "sessao",
+        entidadeId: id,
+        descricao: justificativa,
+        alteracoes: alteracoesEntre(sessao, { data: novaData, horaInicio, horaFim }),
+      })
       return tx.sessaoOficina.findUniqueOrThrow({ where: { id }, select: sessaoSelect })
     })
 
@@ -506,16 +536,20 @@ export class SessaoService {
     }
     await assertSemChamadaRegistrada(id, "cancelada")
 
-    const atualizada = await prisma.sessaoOficina.update({
-      where: { id },
-      data: {
-        status: "CANCELADA",
-        justificativaAlteracao: justificativa,
-        alteradaPorId: actor.id,
-        alteradaEm: new Date(),
-      },
-      select: sessaoSelect,
-    })
+    const atualizada = await comAuditoria(
+      (tx) =>
+        tx.sessaoOficina.update({
+          where: { id },
+          data: {
+            status: "CANCELADA",
+            justificativaAlteracao: justificativa,
+            alteradaPorId: actor.id,
+            alteradaEm: new Date(),
+          },
+          select: sessaoSelect,
+        }),
+      () => ({ acao: "CANCELAR", entidade: "sessao", entidadeId: id, descricao: justificativa }),
+    )
     return formatSessao(atualizada)
   }
 
@@ -536,6 +570,18 @@ export class SessaoService {
           data: professorIds.map((professorId) => ({ sessaoId: id, professorId })),
         })
       }
+      await registrarAuditoria(tx, {
+        acao: "EDITAR",
+        entidade: "sessao",
+        entidadeId: id,
+        descricao: "Equipe de professores da sessão alterada.",
+        alteracoes: {
+          professorIds: {
+            de: sessao.professores.map((item) => item.professorId).join(","),
+            para: professorIds.join(","),
+          },
+        },
+      })
       return tx.sessaoOficina.findUniqueOrThrow({ where: { id }, select: sessaoSelect })
     })
 
@@ -554,7 +600,15 @@ export class SessaoService {
       )
     }
 
-    await prisma.sessaoOficina.delete({ where: { id } })
+    await comAuditoria(
+      (tx) => tx.sessaoOficina.delete({ where: { id } }),
+      () => ({
+        acao: "EXCLUIR",
+        entidade: "sessao",
+        entidadeId: id,
+        descricao: `Sessão de ${toDateString(sessao.data)}, ${sessao.horaInicio} às ${sessao.horaFim}.`,
+      }),
+    )
     return { message: "Sessão removida com sucesso." }
   }
 }

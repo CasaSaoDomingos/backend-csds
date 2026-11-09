@@ -1,9 +1,10 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "../lib/prisma"
 import { AppError } from "../middlewares/error.middleware"
-import { parseDateQuery, todayDateOnly } from "../lib/datetime"
+import { parseDateQuery, toDateString, todayDateOnly } from "../lib/datetime"
 import { parseStringQuery, validateDateOnly, validateRequiredId, validateText } from "../lib/validators"
 import { removerSessoesFuturas } from "./sessao.service"
+import { comAuditoria, registrarAuditoria } from "../lib/auditoria"
 
 export interface CreateDiaNaoLetivoData {
   data: string
@@ -74,6 +75,12 @@ export class DiaNaoLetivoService {
           })
         : 0
 
+      await registrarAuditoria(tx, {
+        acao: "CRIAR",
+        entidade: "dia_nao_letivo",
+        entidadeId: criado.id,
+        descricao: `${descricao} (${toDateString(dia)}). Sessões removidas: ${removidas}.`,
+      })
       return { diaNaoLetivo: criado, sessoesRemovidas: removidas }
     })
 
@@ -87,7 +94,15 @@ export class DiaNaoLetivoService {
       throw new AppError("Dia não letivo não encontrado.", 404)
     }
 
-    await prisma.diaNaoLetivo.delete({ where: { id } })
+    await comAuditoria(
+      (tx) => tx.diaNaoLetivo.delete({ where: { id } }),
+      () => ({
+        acao: "EXCLUIR",
+        entidade: "dia_nao_letivo",
+        entidadeId: id,
+        descricao: `${existe.descricao} (${toDateString(existe.data)}).`,
+      }),
+    )
     return { message: "Dia não letivo removido. Gere as sessões novamente se precisar recriar as aulas desse dia." }
   }
 }

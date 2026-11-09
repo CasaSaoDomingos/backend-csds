@@ -5,6 +5,7 @@ import { AuthUser } from "../middlewares/auth.middleware"
 import { buildPage, parsePagination } from "../lib/pagination"
 import { todayDateOnly } from "../lib/datetime"
 import { parseStringQuery, validateEnum, validateRequiredId } from "../lib/validators"
+import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
 
 const STATUS = Object.values(StatusParticipacao)
 
@@ -98,17 +99,36 @@ export class MatriculaService {
       }
 
       // Matrícula encerrada: reaproveita o registro (a dupla criança+oficina é única).
-      return prisma.matriculaOficina.update({
-        where: { id: existente.id },
-        data: { status: "ATIVA", inicioEm: todayDateOnly(), encerradaEm: null, alteradoPorId: actor.id },
-        select: matriculaSelect,
-      })
+      return comAuditoria(
+        (tx) =>
+          tx.matriculaOficina.update({
+            where: { id: existente.id },
+            data: { status: "ATIVA", inicioEm: todayDateOnly(), encerradaEm: null, alteradoPorId: actor.id },
+            select: matriculaSelect,
+          }),
+        (matricula) => ({
+          acao: "EDITAR",
+          entidade: "matricula",
+          entidadeId: matricula.id,
+          descricao: `${crianca.nome} rematriculado(a) em ${oficina.nome}.`,
+          alteracoes: { status: { de: existente.status, para: "ATIVA" } },
+        }),
+      )
     }
 
-    return prisma.matriculaOficina.create({
-      data: { criancaId, oficinaId, inicioEm: todayDateOnly(), alteradoPorId: actor.id },
-      select: matriculaSelect,
-    })
+    return comAuditoria(
+      (tx) =>
+        tx.matriculaOficina.create({
+          data: { criancaId, oficinaId, inicioEm: todayDateOnly(), alteradoPorId: actor.id },
+          select: matriculaSelect,
+        }),
+      (matricula) => ({
+        acao: "CRIAR",
+        entidade: "matricula",
+        entidadeId: matricula.id,
+        descricao: `${crianca.nome} matriculado(a) em ${oficina.nome}.`,
+      }),
+    )
   }
 
   public async updateMatricula(actor: AuthUser, id: string, data: UpdateMatriculaData) {
@@ -137,6 +157,15 @@ export class MatriculaService {
       if (matricula.status === "ENCERRADA") payload.inicioEm = todayDateOnly()
     }
 
-    return prisma.matriculaOficina.update({ where: { id }, data: payload, select: matriculaSelect })
+    return comAuditoria(
+      (tx) => tx.matriculaOficina.update({ where: { id }, data: payload, select: matriculaSelect }),
+      () => ({
+        acao: "EDITAR",
+        entidade: "matricula",
+        entidadeId: id,
+        descricao: `Matrícula de ${matricula.crianca.nome} em ${matricula.oficina.nome}.`,
+        alteracoes: alteracoesEntre(matricula, payload),
+      }),
+    )
   }
 }

@@ -22,6 +22,10 @@ export const todayDateOnly = (): Date => {
   return new Date(`${iso}T00:00:00.000Z`)
 }
 
+// Instante em que um dia do calendário começa em Fortaleza (UTC-3 fixo): 2026-03-10 -> 2026-03-10T03:00Z.
+// Serve para filtrar colunas de data e hora (ex.: createdAt) pelo dia local.
+export const inicioDoDiaLocal = (dia: Date): Date => new Date(dia.getTime() + 3 * 60 * 60 * 1000)
+
 export const addDays = (date: Date, days: number): Date => new Date(date.getTime() + days * DAY_MS)
 
 export const diffInDays = (from: Date, to: Date): number => Math.round((to.getTime() - from.getTime()) / DAY_MS)

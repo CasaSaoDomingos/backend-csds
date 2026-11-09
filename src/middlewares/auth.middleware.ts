@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from "express"
 import { prisma } from "../lib/prisma"
 import { verifyToken } from "../lib/jwt"
+import { definirUsuarioAutenticado } from "../lib/contexto"
 import { AppError } from "./error.middleware"
 
 export type Role = "PROFESSOR" | "COORDENADOR" | "ADMIN"
@@ -49,6 +50,7 @@ export const authenticateUser = async (
     }
 
     req.user = { id: user.id, email: user.email, role: user.role as Role }
+    definirUsuarioAutenticado(user.id)
     next()
   } catch (error) {
     next(error)

@@ -97,6 +97,7 @@ Legenda:
 | GET               | `/dominios`                                              | todos                |
 | POST, PUT         | `/dominios/escolaridades`, `/dominios/escolaridades/:id` | Coord.               |
 | POST, PUT         | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord.               |
+| GET               | `/auditoria`                                             | ADMIN                |
 
 ### Restrições adicionais (†)
 

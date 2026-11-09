@@ -13,6 +13,7 @@ import {
   validateRequiredId,
   validateText,
 } from "../lib/validators"
+import { comAuditoria } from "../lib/auditoria"
 
 export interface CreateRegistroNutricionalData {
   criancaId: string
@@ -122,10 +123,19 @@ export class NutricaoService {
     }
     await assertCriancaAtiva(criancaId)
 
-    const registro = await prisma.registroNutricional.create({
-      data: { criancaId, data: dia, pesoKg, alturaM, registradoPorId: actor.id },
-      select: registroSelect,
-    })
+    const registro = await comAuditoria(
+      (tx) =>
+        tx.registroNutricional.create({
+          data: { criancaId, data: dia, pesoKg, alturaM, registradoPorId: actor.id },
+          select: registroSelect,
+        }),
+      (criado) => ({
+        acao: "CRIAR",
+        entidade: "registro_nutricional",
+        entidadeId: criado.id,
+        descricao: `Medição de peso e altura da criança ${criancaId}.`,
+      }),
+    )
 
     return formatRegistroNutricional(registro)
   }
@@ -136,7 +146,15 @@ export class NutricaoService {
     if (!existe) {
       throw new AppError("Registro nutricional não encontrado.", 404)
     }
-    await prisma.registroNutricional.delete({ where: { id } })
+    await comAuditoria(
+      (tx) => tx.registroNutricional.delete({ where: { id } }),
+      () => ({
+        acao: "EXCLUIR",
+        entidade: "registro_nutricional",
+        entidadeId: id,
+        descricao: `Medição da criança ${existe.criancaId} removida.`,
+      }),
+    )
     return { message: "Registro nutricional removido com sucesso." }
   }
 
@@ -168,7 +186,15 @@ export class NutricaoService {
     const descricao = validateText(data?.descricao, "A descrição do alerta", 3, 1000)
     await assertCriancaAtiva(criancaId)
 
-    return prisma.alertaNutricional.create({ data: { criancaId, descricao }, select: alertaSelect })
+    return comAuditoria(
+      (tx) => tx.alertaNutricional.create({ data: { criancaId, descricao }, select: alertaSelect }),
+      (alerta) => ({
+        acao: "CRIAR",
+        entidade: "alerta_nutricional",
+        entidadeId: alerta.id,
+        descricao: `Alerta nutricional da criança ${criancaId}.`,
+      }),
+    )
   }
 
   public async resolverAlerta(actor: AuthUser, id: string) {
@@ -180,10 +206,19 @@ export class NutricaoService {
       throw new AppError("O alerta já foi resolvido.", 400)
     }
 
-    return prisma.alertaNutricional.update({
-      where: { id },
-      data: { resolvido: true, resolvidoEm: new Date(), resolvidoPorId: actor.id },
-      select: alertaSelect,
-    })
+    return comAuditoria(
+      (tx) =>
+        tx.alertaNutricional.update({
+          where: { id },
+          data: { resolvido: true, resolvidoEm: new Date(), resolvidoPorId: actor.id },
+          select: alertaSelect,
+        }),
+      () => ({
+        acao: "EDITAR",
+        entidade: "alerta_nutricional",
+        entidadeId: id,
+        alteracoes: { resolvido: { de: false, para: true } },
+      }),
+    )
   }
 }

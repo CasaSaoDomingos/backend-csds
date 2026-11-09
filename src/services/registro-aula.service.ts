@@ -12,6 +12,7 @@ import {
   validateOptionalText,
   validateRequiredId,
 } from "../lib/validators"
+import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
 
 export interface CreateRegistroAulaData {
   criancaId: string
@@ -152,10 +153,19 @@ export class RegistroAulaService {
       if (!oficina) throw new AppError("Oficina não encontrada.", 404)
     }
 
-    const registro = await prisma.registroAula.create({
-      data: { criancaId, oficinaId, sessaoId, data: dia, nota, observacao, professorId: actor.id },
-      select: registroSelect,
-    })
+    const registro = await comAuditoria(
+      (tx) =>
+        tx.registroAula.create({
+          data: { criancaId, oficinaId, sessaoId, data: dia, nota, observacao, professorId: actor.id },
+          select: registroSelect,
+        }),
+      (criado) => ({
+        acao: "CRIAR",
+        entidade: "registro_aula",
+        entidadeId: criado.id,
+        descricao: `Registro de aula da criança ${criancaId}.`,
+      }),
+    )
 
     return formatRegistro(registro)
   }
@@ -176,13 +186,24 @@ export class RegistroAulaService {
     if (novaNota !== undefined) payload.nota = novaNota
     if (novaObservacao !== undefined) payload.observacao = novaObservacao
 
-    const registro = await prisma.registroAula.update({ where: { id }, data: payload, select: registroSelect })
+    const registro = await comAuditoria(
+      (tx) => tx.registroAula.update({ where: { id }, data: payload, select: registroSelect }),
+      () => ({
+        acao: "EDITAR",
+        entidade: "registro_aula",
+        entidadeId: id,
+        alteracoes: alteracoesEntre(atual, payload),
+      }),
+    )
     return formatRegistro(registro)
   }
 
   public async deleteRegistro(actor: AuthUser, id: string) {
     await this.getRegistroOrFail(actor, id)
-    await prisma.registroAula.delete({ where: { id } })
+    await comAuditoria(
+      (tx) => tx.registroAula.delete({ where: { id } }),
+      () => ({ acao: "EXCLUIR", entidade: "registro_aula", entidadeId: id }),
+    )
     return { message: "Registro removido com sucesso." }
   }
 

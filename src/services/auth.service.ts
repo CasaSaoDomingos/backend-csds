@@ -2,6 +2,7 @@ import bcrypt from "bcrypt"
 import { prisma } from "../lib/prisma"
 import { signToken } from "../lib/jwt"
 import { AppError } from "../middlewares/error.middleware"
+import { comAuditoria, registrarAuditoria } from "../lib/auditoria"
 
 export interface LoginDTO {
   email: string
@@ -37,16 +38,35 @@ export class AuthService {
 
     const senhaValida = await bcrypt.compare(data.senha, user?.senhaHash ?? DUMMY_HASH)
 
+    // Tentativas falhas também ficam na auditoria. O e-mail digitado não é guardado
+    // quando não pertence a ninguém (pode ser a senha digitada no campo errado).
     if (!user || !senhaValida) {
+      await registrarAuditoria(prisma, {
+        acao: "LOGIN_FALHOU",
+        entidade: "usuario",
+        entidadeId: user?.id ?? null,
+        usuarioId: user?.id ?? null,
+        descricao: user ? "Senha incorreta." : "E-mail não cadastrado.",
+      })
       throw new AppError("E-mail ou senha inválidos.", 401)
     }
 
     if (!user.ativo) {
+      await registrarAuditoria(prisma, {
+        acao: "LOGIN_FALHOU",
+        entidade: "usuario",
+        entidadeId: user.id,
+        usuarioId: user.id,
+        descricao: "Conta desativada.",
+      })
       throw new AppError("Usuário desativado.", 403)
     }
 
-    // Auditoria básica: registra o último acesso.
-    await prisma.usuario.update({ where: { id: user.id }, data: { ultimoLoginEm: new Date() } })
+    // Registra o último acesso e o login na auditoria.
+    await comAuditoria(
+      (tx) => tx.usuario.update({ where: { id: user.id }, data: { ultimoLoginEm: new Date() } }),
+      () => ({ acao: "LOGIN", entidade: "usuario", entidadeId: user.id, usuarioId: user.id }),
+    )
 
     const { senhaHash, ...userSemSenha } = user
     return { user: userSemSenha, token: signToken(user.id) }

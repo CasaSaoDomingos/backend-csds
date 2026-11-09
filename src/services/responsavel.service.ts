@@ -9,6 +9,7 @@ import {
   validateOptionalText,
   validateText,
 } from "../lib/validators"
+import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
 
 export interface CreateResponsavelData {
   nome: string
@@ -77,10 +78,15 @@ export class ResponsavelService {
     const email = validateOptionalEmail(data?.email)
     const endereco = validateOptionalText(data?.endereco, "O endereço", 255)
 
-    return prisma.responsavel.create({
-      data: { nome, celular, email, endereco },
-      select: responsavelSelect,
-    })
+    return comAuditoria(
+      (tx) => tx.responsavel.create({ data: { nome, celular, email, endereco }, select: responsavelSelect }),
+      (responsavel) => ({
+        acao: "CRIAR",
+        entidade: "responsavel",
+        entidadeId: responsavel.id,
+        descricao: `Responsável "${nome}" cadastrado.`,
+      }),
+    )
   }
 
   public async updateResponsavel(id: string, data: UpdateResponsavelData) {
@@ -96,7 +102,15 @@ export class ResponsavelService {
     if (data?.email !== undefined) payload.email = validateOptionalEmail(data.email)
     if (data?.endereco !== undefined) payload.endereco = validateOptionalText(data.endereco, "O endereço", 255)
 
-    return prisma.responsavel.update({ where: { id }, data: payload, select: responsavelSelect })
+    return comAuditoria(
+      (tx) => tx.responsavel.update({ where: { id }, data: payload, select: responsavelSelect }),
+      () => ({
+        acao: "EDITAR",
+        entidade: "responsavel",
+        entidadeId: id,
+        alteracoes: alteracoesEntre(responsavelExists, payload),
+      }),
+    )
   }
 
   // Responsável não tem campo "ativo": só pode ser apagado se não estiver vinculado a ninguém.
@@ -111,7 +125,15 @@ export class ResponsavelService {
       throw new AppError("Este responsável ainda está vinculado a crianças. Remova os vínculos antes de excluir.", 400)
     }
 
-    await prisma.responsavel.delete({ where: { id } })
+    await comAuditoria(
+      (tx) => tx.responsavel.delete({ where: { id } }),
+      () => ({
+        acao: "EXCLUIR",
+        entidade: "responsavel",
+        entidadeId: id,
+        descricao: `Responsável "${responsavelExists.nome}" excluído.`,
+      }),
+    )
     return { message: "Responsável excluído com sucesso." }
   }
 }

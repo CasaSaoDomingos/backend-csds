@@ -6,6 +6,7 @@ import { assertPodeOperarSessao, isCoordenacao } from "../lib/access"
 import { parseDateQuery } from "../lib/datetime"
 import { buildPage, parsePagination } from "../lib/pagination"
 import { parseStringQuery, validateEnum, validateText } from "../lib/validators"
+import { comAuditoria } from "../lib/auditoria"
 
 const STATUS_JUSTIFICATIVA = Object.values(StatusJustificativa)
 const STATUS_AVALIACAO = ["APROVADA", "REJEITADA"] as const
@@ -114,17 +115,36 @@ export class JustificativaService {
         throw new AppError("A justificativa já foi avaliada pela coordenação.", 400)
       }
 
-      return prisma.justificativa.update({
-        where: { id: presenca.justificativa.id },
-        data: { motivo, status: "PENDENTE", registradaPorId: actor.id, avaliadaPorId: null, avaliadaEm: null },
-        select: justificativaSelect,
-      })
+      const justificativaId = presenca.justificativa.id
+      return comAuditoria(
+        (tx) =>
+          tx.justificativa.update({
+            where: { id: justificativaId },
+            data: { motivo, status: "PENDENTE", registradaPorId: actor.id, avaliadaPorId: null, avaliadaEm: null },
+            select: justificativaSelect,
+          }),
+        () => ({
+          acao: "EDITAR",
+          entidade: "justificativa",
+          entidadeId: justificativaId,
+          descricao: "Motivo da falta reenviado; a justificativa voltou para PENDENTE.",
+        }),
+      )
     }
 
-    return prisma.justificativa.create({
-      data: { presencaId, motivo, registradaPorId: actor.id },
-      select: justificativaSelect,
-    })
+    return comAuditoria(
+      (tx) =>
+        tx.justificativa.create({
+          data: { presencaId, motivo, registradaPorId: actor.id },
+          select: justificativaSelect,
+        }),
+      (justificativa) => ({
+        acao: "CRIAR",
+        entidade: "justificativa",
+        entidadeId: justificativa.id,
+        descricao: `Falta justificada (presença ${presencaId}).`,
+      }),
+    )
   }
 
   public async avaliarJustificativa(actor: AuthUser, id: string, data: AvaliarJustificativaData) {
@@ -135,10 +155,19 @@ export class JustificativaService {
 
     const status = validateEnum(data?.status, STATUS_AVALIACAO, "status")
 
-    return prisma.justificativa.update({
-      where: { id },
-      data: { status, avaliadaPorId: actor.id, avaliadaEm: new Date() },
-      select: justificativaSelect,
-    })
+    return comAuditoria(
+      (tx) =>
+        tx.justificativa.update({
+          where: { id },
+          data: { status, avaliadaPorId: actor.id, avaliadaEm: new Date() },
+          select: justificativaSelect,
+        }),
+      () => ({
+        acao: "AVALIAR",
+        entidade: "justificativa",
+        entidadeId: id,
+        alteracoes: { status: { de: existe.status, para: status } },
+      }),
+    )
   }
 }

@@ -61,6 +61,7 @@ model Usuario {
   sessoesProfessor          SessaoProfessor[]     @relation("SessaoProfessorVinculo")
   sessoesCriadas            SessaoOficina[]       @relation("SessaoCriadaPor")
   sessoesAlteradas          SessaoOficina[]       @relation("SessaoAlteradaPor")
+  auditorias                Auditoria[]           @relation("AuditoriaUsuario")
   presencasRegistradas      Presenca[]            @relation("PresencaRegistradaPor")
   justificativasRegistradas Justificativa[]       @relation("JustificativaRegistradaPor")
   justificativasAvaliadas   Justificativa[]       @relation("JustificativaAvaliadaPor")
@@ -636,4 +637,28 @@ model AlertaNutricional {
 
   @@index([criancaId, resolvido])
   @@map("alertas_nutricionais")
+}
+
+// Auditoria (somente inserção: a API não tem rota para editar nem apagar)
+
+// Uma linha por ação relevante, gravada na mesma transação da operação.
+// alteracoes: { campo: { de, para } }. Campos sensíveis viram { sensivel: true }, sem valores,
+// e senhas, hashes e tokens nunca entram.
+model Auditoria {
+  id         String  @id @default(uuid())
+  acao       String  @db.VarChar(30) // CRIAR, EDITAR, DESATIVAR, EXCLUIR, LOGIN, LOGIN_FALHOU...
+  entidade   String  @db.VarChar(40) // usuario, crianca, sessao...
+  entidadeId String? @db.VarChar(36)
+  descricao  String? @db.Text
+  alteracoes Json?
+
+  usuarioId String?
+  usuario   Usuario? @relation("AuditoriaUsuario", fields: [usuarioId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([usuarioId, createdAt])
+  @@index([entidade, entidadeId])
+  @@map("auditoria")
 }
