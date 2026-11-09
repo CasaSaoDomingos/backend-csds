@@ -5,7 +5,7 @@
 - `POST /sessoes/:id/chamada` monta a lista: as crianças **ativas** da turma da sessão com matrícula **ATIVA** na oficina, iniciada até a data da aula. Cada criança entra com status `PENDENTE`.
 - A chamada pode ser aberta de novo para atualizar a lista. Nesse caso, só entram ou saem crianças que ainda estão `PENDENTE`.
 - Só o **professor escalado** na sessão e a coordenação operam a chamada (403 para os demais).
-- O professor só abre a chamada **a partir do dia da aula**, no fuso de Fortaleza.
+- **Ninguém**, nem a coordenação, abre a chamada ou marca presença **antes do dia da aula**, no fuso de Fortaleza (400).
 - Uma sessão cancelada não recebe chamada.
 - `PUT /sessoes/:id/presencas` marca `PRESENTE`, `FALTOU` ou `PENDENTE`:
   - aceita até 300 crianças por envio;

@@ -12,6 +12,7 @@ import {
 } from "../lib/calendario"
 import { addDays, assertIntervaloHoras, diffInDays, parseDateRange, toDateString, validateHora } from "../lib/datetime"
 import {
+  parseBooleanQuery,
   parseStringQuery,
   validateDateOnly,
   validateEnum,
@@ -22,6 +23,8 @@ import {
 
 const STATUS_SESSAO = Object.values(StatusSessao)
 const MAX_DIAS_GERACAO = 366
+const MIN_JUSTIFICATIVA = 10
+const MAX_JUSTIFICATIVA = 500
 
 export interface CreateSessaoData {
   oficinaId: string
@@ -36,11 +39,18 @@ export interface CreateSessaoData {
 export interface UpdateSessaoData {
   oficinaId?: string
   turmaId?: string
-  data?: string
-  horaInicio?: string
-  horaFim?: string
-  status?: string
   observacao?: string | null
+}
+
+export interface RemarcarSessaoData {
+  data: string
+  horaInicio: string
+  horaFim: string
+  justificativa: string
+}
+
+export interface CancelarSessaoData {
+  justificativa: string
 }
 
 export interface SetProfessoresData {
@@ -62,6 +72,7 @@ export interface SessaoListQuery {
   oficinaId?: unknown
   professorId?: unknown
   status?: unknown
+  remarcadas?: unknown
 }
 
 export const sessaoSelect = {
@@ -71,6 +82,12 @@ export const sessaoSelect = {
   horaFim: true,
   status: true,
   observacao: true,
+  dataOriginal: true,
+  horaInicioOriginal: true,
+  horaFimOriginal: true,
+  justificativaAlteracao: true,
+  alteradaPor: { select: { id: true, nome: true } },
+  alteradaEm: true,
   horarioRecorrenteId: true,
   createdAt: true,
   updatedAt: true,
@@ -118,6 +135,26 @@ const getSessaoOrFail = async (id: string) => {
   return sessao
 }
 
+// Remarcação e cancelamento exigem justificativa: ela aparece no calendário do professor.
+const validateJustificativa = (value: unknown): string => {
+  if (typeof value !== "string" || value.trim().length < MIN_JUSTIFICATIVA) {
+    throw new AppError(`Informe a justificativa da mudança (pelo menos ${MIN_JUSTIFICATIVA} caracteres).`, 400)
+  }
+  const texto = value.trim().replace(/\s+/g, " ")
+  if (texto.length > MAX_JUSTIFICATIVA) {
+    throw new AppError(`A justificativa deve ter no máximo ${MAX_JUSTIFICATIVA} caracteres.`, 400)
+  }
+  return texto
+}
+
+// Aula com chamada registrada (alguma presença diferente de PENDENTE) não muda mais.
+const assertSemChamadaRegistrada = async (sessaoId: string, acao: string): Promise<void> => {
+  const registradas = await prisma.presenca.count({ where: { sessaoId, status: { not: "PENDENTE" } } })
+  if (registradas > 0) {
+    throw new AppError(`Esta aula já tem chamada registrada e não pode ser ${acao}.`, 409)
+  }
+}
+
 export class SessaoService {
   public async getAllSessoes(actor: AuthUser, query: SessaoListQuery = {}) {
     const { de, ate } = parseDateRange(query, 400)
@@ -125,11 +162,13 @@ export class SessaoService {
     const oficinaId = parseStringQuery(query.oficinaId, "oficinaId", 36)
     const professorId = parseStringQuery(query.professorId, "professorId", 36)
     const status = parseStringQuery(query.status, "status")
+    const remarcadas = parseBooleanQuery(query.remarcadas, "remarcadas")
 
     const where: Prisma.SessaoOficinaWhereInput = { data: { gte: de, lte: ate } }
     if (turmaId) where.turmaId = turmaId
     if (oficinaId) where.oficinaId = oficinaId
     if (status) where.status = validateEnum(status, STATUS_SESSAO, "status")
+    if (remarcadas !== undefined) where.dataOriginal = remarcadas ? { not: null } : null
 
     // Professor só enxerga as próprias sessões.
     if (actor.role === "PROFESSOR") {
@@ -244,6 +283,15 @@ export class SessaoService {
     })
     const bloqueios = new Set(naoLetivos.map((dia) => `${toDateString(dia.data)}|${dia.turmaId ?? "*"}`))
 
+    // Sessão remarcada sai da data original: gerar de novo não pode recriar a aula ali.
+    const remarcadas = await prisma.sessaoOficina.findMany({
+      where: { horarioRecorrenteId: { in: horarios.map((h) => h.id) }, dataOriginal: { gte: de, lte: ate } },
+      select: { horarioRecorrenteId: true, dataOriginal: true },
+    })
+    const jaRemarcadas = new Set(
+      remarcadas.map((sessao) => `${sessao.horarioRecorrenteId}|${toDateString(sessao.dataOriginal as Date)}`),
+    )
+
     const novas: {
       id: string
       horarioId: string
@@ -264,6 +312,7 @@ export class SessaoService {
         if (dia.getTime() < horario.vigenteDe.getTime()) continue
         if (horario.vigenteAte && dia.getTime() > horario.vigenteAte.getTime()) continue
         if (bloqueios.has(`${dataTexto}|*`) || bloqueios.has(`${dataTexto}|${horario.turmaId}`)) continue
+        if (jaRemarcadas.has(`${horario.id}|${dataTexto}`)) continue
 
         novas.push({
           id: randomUUID(),
@@ -326,22 +375,22 @@ export class SessaoService {
     }
   }
 
+  // Edição livre: só turma, oficina e observação. Data, horário e status mudam pelos fluxos
+  // de remarcação e cancelamento, que exigem justificativa e guardam a data original.
   public async updateSessao(id: string, data: UpdateSessaoData) {
+    const bloqueados = ["data", "horaInicio", "horaFim", "status"].filter(
+      (campo) => (data as Record<string, unknown> | undefined)?.[campo] !== undefined,
+    )
+    if (bloqueados.length > 0) {
+      throw new AppError(
+        `Não é possível alterar ${bloqueados.join(", ")} por aqui. ` +
+          "Use POST /sessoes/:id/remarcacao ou POST /sessoes/:id/cancelamento, com justificativa.",
+        400,
+      )
+    }
+
     const sessao = await getSessaoOrFail(id)
     const payload: Prisma.SessaoOficinaUncheckedUpdateInput = {}
-
-    const novaData = data?.data !== undefined ? validateDateOnly(data.data, "A data") : sessao.data
-    const horaInicio =
-      data?.horaInicio !== undefined ? validateHora(data.horaInicio, "O horário inicial") : sessao.horaInicio
-    const horaFim = data?.horaFim !== undefined ? validateHora(data.horaFim, "O horário final") : sessao.horaFim
-    assertIntervaloHoras(horaInicio, horaFim)
-
-    const status = data?.status !== undefined ? validateEnum(data.status, STATUS_SESSAO, "status") : sessao.status
-
-    payload.data = novaData
-    payload.horaInicio = horaInicio
-    payload.horaFim = horaFim
-    payload.status = status
 
     if (data?.observacao !== undefined) {
       payload.observacao = validateOptionalText(data.observacao, "A observação", 500)
@@ -366,23 +415,6 @@ export class SessaoService {
       payload.turmaId = turmaId
     }
 
-    // Mudou data/horário e a sessão segue ativa: confere se os professores continuam livres.
-    const mudouQuando =
-      novaData.getTime() !== sessao.data.getTime() ||
-      horaInicio !== sessao.horaInicio ||
-      horaFim !== sessao.horaFim ||
-      (sessao.status === "CANCELADA" && status !== "CANCELADA")
-
-    if (mudouQuando && status !== "CANCELADA") {
-      await assertProfessoresLivres(
-        sessao.professores.map((item) => item.professorId),
-        novaData,
-        horaInicio,
-        horaFim,
-        id,
-      )
-    }
-
     const atualizada = await prisma.$transaction(async (tx) => {
       // A lista de presença é montada de novo ao abrir a chamada da nova turma/oficina.
       if (trocouTurmaOuOficina) {
@@ -391,6 +423,99 @@ export class SessaoService {
       return tx.sessaoOficina.update({ where: { id }, data: payload, select: sessaoSelect })
     })
 
+    return formatSessao(atualizada)
+  }
+
+  // Muda data e/ou horário. A primeira remarcação guarda a data e o horário originais.
+  public async remarcarSessao(actor: AuthUser, id: string, data: RemarcarSessaoData) {
+    const novaData = validateDateOnly(data?.data, "A data")
+    const horaInicio = validateHora(data?.horaInicio, "O horário inicial")
+    const horaFim = validateHora(data?.horaFim, "O horário final")
+    assertIntervaloHoras(horaInicio, horaFim)
+    const justificativa = validateJustificativa(data?.justificativa)
+
+    const sessao = await getSessaoOrFail(id)
+    if (sessao.status === "CANCELADA") {
+      throw new AppError("Aula cancelada não pode ser remarcada. Crie uma nova sessão.", 409)
+    }
+    await assertSemChamadaRegistrada(id, "remarcada")
+
+    const mudouData = novaData.getTime() !== sessao.data.getTime()
+    if (!mudouData && horaInicio === sessao.horaInicio && horaFim === sessao.horaFim) {
+      throw new AppError("A nova data e o novo horário são iguais aos atuais.", 400)
+    }
+
+    if (mudouData) {
+      const naoLetivo = await prisma.diaNaoLetivo.findFirst({
+        where: { data: novaData, OR: [{ turmaId: null }, { turmaId: sessao.turmaId }] },
+        select: { descricao: true },
+      })
+      if (naoLetivo) {
+        throw new AppError(`A nova data é um dia não letivo (${naoLetivo.descricao}).`, 409)
+      }
+      if (sessao.horarioRecorrenteId) {
+        const ocupada = await prisma.sessaoOficina.findFirst({
+          where: { horarioRecorrenteId: sessao.horarioRecorrenteId, data: novaData, id: { not: id } },
+          select: { id: true },
+        })
+        if (ocupada) {
+          throw new AppError("Já existe uma aula deste horário semanal na nova data.", 409)
+        }
+      }
+    }
+
+    await assertProfessoresLivres(
+      sessao.professores.map((item) => item.professorId),
+      novaData,
+      horaInicio,
+      horaFim,
+      id,
+    )
+
+    const primeiraRemarcacao = sessao.dataOriginal === null
+    const atualizada = await prisma.$transaction(async (tx) => {
+      // A lista de chamada depende da data (matrículas iniciadas até a aula): é montada de novo.
+      await tx.presenca.deleteMany({ where: { sessaoId: id, status: "PENDENTE" } })
+      await tx.sessaoOficina.update({
+        where: { id },
+        data: {
+          data: novaData,
+          horaInicio,
+          horaFim,
+          status: "AGENDADA",
+          justificativaAlteracao: justificativa,
+          alteradaPorId: actor.id,
+          alteradaEm: new Date(),
+          ...(primeiraRemarcacao
+            ? { dataOriginal: sessao.data, horaInicioOriginal: sessao.horaInicio, horaFimOriginal: sessao.horaFim }
+            : {}),
+        },
+      })
+      return tx.sessaoOficina.findUniqueOrThrow({ where: { id }, select: sessaoSelect })
+    })
+
+    return formatSessao(atualizada)
+  }
+
+  // Cancela a aula mantendo o registro (aparece como cancelada no calendário, com o motivo).
+  public async cancelarSessao(actor: AuthUser, id: string, data: CancelarSessaoData) {
+    const justificativa = validateJustificativa(data?.justificativa)
+    const sessao = await getSessaoOrFail(id)
+    if (sessao.status === "CANCELADA") {
+      throw new AppError("A aula já está cancelada.", 409)
+    }
+    await assertSemChamadaRegistrada(id, "cancelada")
+
+    const atualizada = await prisma.sessaoOficina.update({
+      where: { id },
+      data: {
+        status: "CANCELADA",
+        justificativaAlteracao: justificativa,
+        alteradaPorId: actor.id,
+        alteradaEm: new Date(),
+      },
+      select: sessaoSelect,
+    })
     return formatSessao(atualizada)
   }
 
@@ -417,16 +542,19 @@ export class SessaoService {
     return formatSessao(atualizada)
   }
 
-  // Sem presenças: apaga de vez. Com presenças: só cancela, para preservar o histórico.
+  // Exclusão física só para sessão sem nenhuma presença (nem a lista de chamada aberta).
+  // Com lista, use o cancelamento, que exige justificativa e preserva o histórico.
   public async deleteSessao(id: string) {
     const sessao = await getSessaoOrFail(id)
 
-    if (sessao._count.presencas === 0) {
-      await prisma.sessaoOficina.delete({ where: { id } })
-      return { message: "Sessão removida com sucesso." }
+    if (sessao._count.presencas > 0) {
+      throw new AppError(
+        "A sessão já tem lista de chamada e não pode ser apagada. Use POST /sessoes/:id/cancelamento.",
+        409,
+      )
     }
 
-    await prisma.sessaoOficina.update({ where: { id }, data: { status: "CANCELADA" } })
-    return { message: "A sessão já tem lista de presença e foi cancelada (o histórico foi preservado)." }
+    await prisma.sessaoOficina.delete({ where: { id } })
+    return { message: "Sessão removida com sucesso." }
   }
 }

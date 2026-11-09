@@ -60,6 +60,7 @@ model Usuario {
   horariosProfessor         HorarioProfessor[]    @relation("HorarioProfessorVinculo")
   sessoesProfessor          SessaoProfessor[]     @relation("SessaoProfessorVinculo")
   sessoesCriadas            SessaoOficina[]       @relation("SessaoCriadaPor")
+  sessoesAlteradas          SessaoOficina[]       @relation("SessaoAlteradaPor")
   presencasRegistradas      Presenca[]            @relation("PresencaRegistradaPor")
   justificativasRegistradas Justificativa[]       @relation("JustificativaRegistradaPor")
   justificativasAvaliadas   Justificativa[]       @relation("JustificativaAvaliadaPor")
@@ -139,33 +140,33 @@ model Crianca {
 
   // Informações familiares. Obrigatório na API: nomeMae (colunas opcionais só para
   // aceitar registros antigos, que precisam ser completados na próxima edição).
-  nomeMae            String?       @db.VarChar(150)
-  escolaridadeMaeId  String?
-  escolaridadeMae    Escolaridade? @relation("EscolaridadeMae", fields: [escolaridadeMaeId], references: [id], onDelete: SetNull)
-  profissaoMae       String?       @db.VarChar(100)
-  nomePai            String?       @db.VarChar(150)
-  escolaridadePaiId  String?
-  escolaridadePai    Escolaridade? @relation("EscolaridadePai", fields: [escolaridadePaiId], references: [id], onDelete: SetNull)
-  profissaoPai       String?       @db.VarChar(100)
-  responsavelNome    String?       @db.VarChar(150)
-  parentescoResponsavel String?    @db.VarChar(40)
-  totalPessoasCasa   Int?
-  tipoMoradiaId      String?
-  tipoMoradia        TipoMoradia?  @relation(fields: [tipoMoradiaId], references: [id], onDelete: SetNull)
+  nomeMae               String?       @db.VarChar(150)
+  escolaridadeMaeId     String?
+  escolaridadeMae       Escolaridade? @relation("EscolaridadeMae", fields: [escolaridadeMaeId], references: [id], onDelete: SetNull)
+  profissaoMae          String?       @db.VarChar(100)
+  nomePai               String?       @db.VarChar(150)
+  escolaridadePaiId     String?
+  escolaridadePai       Escolaridade? @relation("EscolaridadePai", fields: [escolaridadePaiId], references: [id], onDelete: SetNull)
+  profissaoPai          String?       @db.VarChar(100)
+  responsavelNome       String?       @db.VarChar(150)
+  parentescoResponsavel String?       @db.VarChar(40)
+  totalPessoasCasa      Int?
+  tipoMoradiaId         String?
+  tipoMoradia           TipoMoradia?  @relation(fields: [tipoMoradiaId], references: [id], onDelete: SetNull)
 
   // Endereço residencial (obrigatório na API: bairro e cidade)
-  rua            String? @db.VarChar(150)
-  bairro         String? @db.VarChar(100)
-  cidade         String? @db.VarChar(100)
-  uf             String? @db.VarChar(2)
-  cep            String? @db.VarChar(8)
+  rua             String? @db.VarChar(150)
+  bairro          String? @db.VarChar(100)
+  cidade          String? @db.VarChar(100)
+  uf              String? @db.VarChar(2)
+  cep             String? @db.VarChar(8)
   telefoneCelular String? @db.VarChar(11)
 
   // Informações educacionais
-  escolaOrigem      String? @db.VarChar(150)
-  cidadeEscola      String? @db.VarChar(100)
-  serie             String? @db.VarChar(50)
-  anoConclusao      Int?
+  escolaOrigem String? @db.VarChar(150)
+  cidadeEscola String? @db.VarChar(100)
+  serie        String? @db.VarChar(50)
+  anoConclusao Int?
 
   // Informações adicionais
   precisaTransporteEscolar Boolean @default(false)
@@ -173,13 +174,13 @@ model Crianca {
   irmaosGemeos             String? @db.Text
 
   // Histórico médico
-  convenioMedico             String?  @db.VarChar(100)
-  hipertensao                Boolean  @default(false)
-  diabetes                   Boolean  @default(false)
-  asma                       Boolean  @default(false)
-  tratamentoMedico           String?  @db.Text
-  restricaoMedicamentos      String?  @db.Text
-  usoMedicamentosControlados Boolean  @default(false)
+  convenioMedico             String?                     @db.VarChar(100)
+  hipertensao                Boolean                     @default(false)
+  diabetes                   Boolean                     @default(false)
+  asma                       Boolean                     @default(false)
+  tratamentoMedico           String?                     @db.Text
+  restricaoMedicamentos      String?                     @db.Text
+  usoMedicamentosControlados Boolean                     @default(false)
   restricoesAlimentares      CriancaRestricaoAlimentar[]
 
   // Auditoria: quem cadastrou, quem alterou por último e quando.
@@ -460,7 +461,17 @@ model SessaoOficina {
   horaInicio String       @db.VarChar(5)
   horaFim    String       @db.VarChar(5)
   status     StatusSessao @default(AGENDADA)
-  observacao String?      @db.Text // ex.: motivo do cancelamento
+  observacao String?      @db.Text // recado livre da coordenação (ex.: "trazer quimono")
+
+  // Remarcação e cancelamento (POST /sessoes/:id/remarcacao e /cancelamento).
+  // Os campos *Original guardam a data e o horário da PRIMEIRA remarcação e não mudam depois.
+  dataOriginal           DateTime? @db.Date
+  horaInicioOriginal     String?   @db.VarChar(5)
+  horaFimOriginal        String?   @db.VarChar(5)
+  justificativaAlteracao String?   @db.Text
+  alteradaPorId          String?
+  alteradaPor            Usuario?  @relation("SessaoAlteradaPor", fields: [alteradaPorId], references: [id], onDelete: SetNull)
+  alteradaEm             DateTime?
 
   oficinaId String
   oficina   Oficina @relation(fields: [oficinaId], references: [id], onDelete: Restrict)
@@ -483,6 +494,7 @@ model SessaoOficina {
   updatedAt DateTime @updatedAt
 
   @@unique([horarioRecorrenteId, data]) // evita gerar a mesma sessão duas vezes
+  @@index([horarioRecorrenteId, dataOriginal])
   @@index([data, turmaId])
   @@index([oficinaId, data])
   @@map("sessoes_oficina")
