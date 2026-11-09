@@ -12,16 +12,15 @@ Cada documento descreve as regras e as rotas de um módulo. As permissões por p
 | Registro de aula                 | [registro-de-aula.md](registro-de-aula.md)                     | `/registros-aula`                                                                 |
 | Nutrição                         | [nutricao.md](nutricao.md)                                     | `/nutricao`                                                                       |
 | Relatórios e análise social      | [analise-social.md](analise-social.md)                         | `/relatorios`                                                                     |
+| Auditoria                        | [auditoria.md](auditoria.md)                                   | `/auditoria`                                                                      |
 
 ## Planejado
 
-| Módulo                                      | Issue                                                                        |
-| ------------------------------------------- | ---------------------------------------------------------------------------- |
-| Remarcar e cancelar aulas com justificativa | [backend-csds#6](https://github.com/CasaSaoDomingos/backend-csds/issues/6)   |
-| Auditoria                                   | [backend-csds#7](https://github.com/CasaSaoDomingos/backend-csds/issues/7)   |
-| Estrelas de comportamento na chamada        | [backend-csds#10](https://github.com/CasaSaoDomingos/backend-csds/issues/10) |
-| Relatórios de comportamento                 | [backend-csds#11](https://github.com/CasaSaoDomingos/backend-csds/issues/11) |
-| Ranking de comportamento, por turma         | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
+| Módulo                               | Issue                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| Estrelas de comportamento na chamada | [backend-csds#10](https://github.com/CasaSaoDomingos/backend-csds/issues/10) |
+| Relatórios de comportamento          | [backend-csds#11](https://github.com/CasaSaoDomingos/backend-csds/issues/11) |
+| Ranking de comportamento, por turma  | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
 
 ## Fluxo da rotina
 

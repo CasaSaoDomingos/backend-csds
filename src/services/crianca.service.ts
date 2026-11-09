@@ -36,6 +36,7 @@ import {
   validateText,
 } from "../lib/validators"
 import { responsavelSelect } from "./responsavel.service"
+import { alteracoesEntre, registrarAuditoria } from "../lib/auditoria"
 
 const PARENTESCOS = Object.values(Parentesco)
 
@@ -627,6 +628,12 @@ export class CriancaService {
         "Aluno cadastrado no sistema.",
         dataIngresso,
       )
+      await registrarAuditoria(tx, {
+        acao: "CRIAR",
+        entidade: "crianca",
+        entidadeId: crianca.id,
+        descricao: `Ficha de ${s.nome as string} cadastrada.`,
+      })
       return crianca
     })
 
@@ -676,16 +683,28 @@ export class CriancaService {
       await assertSemDuplicidade(final.nome as string, final.dataNascimento as Date, final.nomeMae as string, id)
     }
 
+    const dominios = {
+      ...(ficha.escolaridadeMaeId !== undefined ? { escolaridadeMaeId: ficha.escolaridadeMaeId } : {}),
+      ...(ficha.escolaridadePaiId !== undefined ? { escolaridadePaiId: ficha.escolaridadePaiId } : {}),
+      ...(ficha.tipoMoradiaId !== undefined ? { tipoMoradiaId: ficha.tipoMoradiaId } : {}),
+    }
+
     await prisma.$transaction(async (tx) => {
       await tx.crianca.update({
         where: { id },
-        data: {
-          ...(s as Prisma.CriancaUncheckedUpdateInput),
-          ...(ficha.escolaridadeMaeId !== undefined ? { escolaridadeMaeId: ficha.escolaridadeMaeId } : {}),
-          ...(ficha.escolaridadePaiId !== undefined ? { escolaridadePaiId: ficha.escolaridadePaiId } : {}),
-          ...(ficha.tipoMoradiaId !== undefined ? { tipoMoradiaId: ficha.tipoMoradiaId } : {}),
-          atualizadoPorId: actor.id,
-        },
+        data: { ...(s as Prisma.CriancaUncheckedUpdateInput), ...dominios, atualizadoPorId: actor.id },
+      })
+
+      // Quem alterou e quais campos. CPF, RG, raça/cor, deficiência e saúde aparecem sem valores.
+      await registrarAuditoria(tx, {
+        acao: "EDITAR",
+        entidade: "crianca",
+        entidadeId: id,
+        alteracoes: alteracoesEntre(atual, {
+          ...s,
+          ...dominios,
+          ...(ficha.restricoes ? { restricoes: ficha.restricoes } : {}),
+        }),
       })
 
       if (ficha.restricoes) {
@@ -735,6 +754,12 @@ export class CriancaService {
         data: { ativo: false, dataDesligamento: todayDateOnly(), atualizadoPorId: actor.id },
       })
       await registrarHistoricoAutomatico(tx, id, actor, TIPO_HISTORICO_DESLIGAMENTO, "Aluno desligado do projeto.")
+      await registrarAuditoria(tx, {
+        acao: "DESATIVAR",
+        entidade: "crianca",
+        entidadeId: id,
+        descricao: `${atual.nome} desligado(a) do projeto.`,
+      })
     })
     return { message: "Criança desativada com sucesso." }
   }
@@ -758,6 +783,12 @@ export class CriancaService {
 
     return prisma.$transaction(async (tx) => {
       await tx.crianca.update({ where: { id }, data: { turmaId } })
+      await registrarAuditoria(tx, {
+        acao: "TRANSFERIR",
+        entidade: "crianca",
+        entidadeId: id,
+        alteracoes: { turmaId: { de: crianca.turmaId, para: turmaId } },
+      })
 
       return tx.transferenciaTurma.create({
         data: {
@@ -821,6 +852,12 @@ export class CriancaService {
         })
       }
 
+      await registrarAuditoria(tx, {
+        acao: "VINCULAR",
+        entidade: "vinculo_responsavel",
+        entidadeId: criancaId,
+        descricao: `Responsável ${responsavelId} vinculado (${parentesco}${principal ? ", principal" : ""}).`,
+      })
       return tx.criancaResponsavel.create({
         data: {
           criancaId,
@@ -873,6 +910,13 @@ export class CriancaService {
         })
       }
 
+      await registrarAuditoria(tx, {
+        acao: "EDITAR",
+        entidade: "vinculo_responsavel",
+        entidadeId: criancaId,
+        descricao: `Vínculo com o responsável ${responsavelId}.`,
+        alteracoes: alteracoesEntre(vinculo, payload),
+      })
       return tx.criancaResponsavel.update({
         where: { id: vinculo.id },
         data: payload,
@@ -891,6 +935,12 @@ export class CriancaService {
 
     await prisma.$transaction(async (tx) => {
       await tx.criancaResponsavel.delete({ where: { id: vinculo.id } })
+      await registrarAuditoria(tx, {
+        acao: "DESVINCULAR",
+        entidade: "vinculo_responsavel",
+        entidadeId: criancaId,
+        descricao: `Responsável ${responsavelId} desvinculado.`,
+      })
 
       // Se saiu o principal, o vínculo mais antigo que sobrar assume.
       if (vinculo.principal) {

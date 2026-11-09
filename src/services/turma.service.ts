@@ -1,6 +1,7 @@
 import { prisma } from "../lib/prisma"
 import { AppError } from "../middlewares/error.middleware"
 import { parseBooleanQuery, validateBoolean, validateText } from "../lib/validators"
+import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
 
 export interface CreateTurmaData {
   nome: string
@@ -45,7 +46,10 @@ export class TurmaService {
       throw new AppError("Já existe uma turma com este nome.", 400)
     }
 
-    return prisma.turma.create({ data: { nome }, select: turmaSelect })
+    return comAuditoria(
+      (tx) => tx.turma.create({ data: { nome }, select: turmaSelect }),
+      (turma) => ({ acao: "CRIAR", entidade: "turma", entidadeId: turma.id, descricao: `Turma "${nome}" criada.` }),
+    )
   }
 
   public async updateTurma(id: string, data: UpdateTurmaData) {
@@ -70,7 +74,10 @@ export class TurmaService {
       payload.ativa = validateBoolean(data.ativa, "ativa")
     }
 
-    return prisma.turma.update({ where: { id }, data: payload, select: turmaSelect })
+    return comAuditoria(
+      (tx) => tx.turma.update({ where: { id }, data: payload, select: turmaSelect }),
+      () => ({ acao: "EDITAR", entidade: "turma", entidadeId: id, alteracoes: alteracoesEntre(turmaExists, payload) }),
+    )
   }
 
   // Turmas guardam histórico (sessões, transferências): desativa em vez de apagar.
@@ -80,7 +87,15 @@ export class TurmaService {
       throw new AppError("Turma não encontrada.", 404)
     }
 
-    await prisma.turma.update({ where: { id }, data: { ativa: false } })
+    await comAuditoria(
+      (tx) => tx.turma.update({ where: { id }, data: { ativa: false } }),
+      () => ({
+        acao: "DESATIVAR",
+        entidade: "turma",
+        entidadeId: id,
+        descricao: `Turma "${turmaExists.nome}" desativada.`,
+      }),
+    )
     return { message: "Turma desativada com sucesso." }
   }
 }

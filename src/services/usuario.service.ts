@@ -4,6 +4,7 @@ import { AppError } from "../middlewares/error.middleware"
 import { AuthUser, Role } from "../middlewares/auth.middleware"
 import { validateOptionalCelular } from "../lib/validators"
 import { BCRYPT_COST } from "./auth.service"
+import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
 
 const ROLES: Role[] = ["PROFESSOR", "COORDENADOR", "ADMIN"]
 const MIN_SENHA = 8
@@ -129,10 +130,19 @@ export class UserService {
 
     const senhaHash = await bcrypt.hash(senha, BCRYPT_COST)
 
-    return prisma.usuario.create({
-      data: { nome, email, telefone, senhaHash, role, criadoPorId: actor.id },
-      select: usuarioSelect,
-    })
+    return comAuditoria(
+      (tx) =>
+        tx.usuario.create({
+          data: { nome, email, telefone, senhaHash, role, criadoPorId: actor.id },
+          select: usuarioSelect,
+        }),
+      (usuario) => ({
+        acao: "CRIAR",
+        entidade: "usuario",
+        entidadeId: usuario.id,
+        descricao: `Conta de ${nome} (${role}) criada.`,
+      }),
+    )
   }
 
   public async updateUser(actor: AuthUser, id: string, data: UpdateUserData) {
@@ -199,7 +209,17 @@ export class UserService {
       payload.senhaHash = await bcrypt.hash(novaSenha, BCRYPT_COST)
     }
 
-    return prisma.usuario.update({ where: { id }, data: payload, select: usuarioSelect })
+    // A troca de senha aparece só como fato, nunca com valor ou hash.
+    return comAuditoria(
+      (tx) => tx.usuario.update({ where: { id }, data: payload, select: usuarioSelect }),
+      () => ({
+        acao: "EDITAR",
+        entidade: "usuario",
+        entidadeId: id,
+        descricao: payload.senhaHash !== undefined ? "Senha alterada." : null,
+        alteracoes: alteracoesEntre(userExists, payload),
+      }),
+    )
   }
 
   // O schema pede para não apagar usuários (histórico de aulas/presenças): desativa.
@@ -213,7 +233,10 @@ export class UserService {
       throw new AppError("Usuário não encontrado.", 404)
     }
 
-    await prisma.usuario.update({ where: { id }, data: { ativo: false } })
+    await comAuditoria(
+      (tx) => tx.usuario.update({ where: { id }, data: { ativo: false } }),
+      () => ({ acao: "DESATIVAR", entidade: "usuario", entidadeId: id, descricao: `Conta de ${userExists.nome}.` }),
+    )
     return { message: "Usuário desativado com sucesso." }
   }
 }

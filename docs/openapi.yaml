@@ -51,6 +51,8 @@ tags:
     description: Painel inicial, análise social, frequência e acompanhamento individual.
   - name: Domínios
     description: Opções configuráveis da ficha cadastral.
+  - name: Auditoria
+    description: Registro imutável das ações do sistema, só para leitura do ADMIN.
 paths:
   # ================================================================ Autenticação
   /auth/login:
@@ -2039,6 +2041,40 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
 
+  # ================================================================ Auditoria
+  /auditoria:
+    get:
+      tags: [Auditoria]
+      operationId: listarAuditoria
+      summary: Consultar a auditoria
+      description: |
+        Mais recentes primeiro. Os dias de `de` e `ate` seguem o fuso America/Fortaleza, e `ate` inclui o dia
+        inteiro. Não existem rotas para editar nem apagar a auditoria.
+      x-perfis: [ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - { name: usuarioId, in: query, schema: { type: string } }
+        - { name: entidade, in: query, schema: { $ref: "#/components/schemas/EntidadeAuditoria" } }
+        - { name: entidadeId, in: query, schema: { type: string } }
+        - { name: acao, in: query, schema: { $ref: "#/components/schemas/AcaoAuditoria" } }
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+      responses:
+        "200":
+          description: Página de registros.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Auditoria" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+
   # ================================================================ Domínios
   /dominios:
     get:
@@ -2321,6 +2357,85 @@ components:
     NivelVulnerabilidade:
       type: string
       enum: [BAIXA, MEDIA, ALTA]
+
+    AcaoAuditoria:
+      type: string
+      enum:
+        [
+          CRIAR,
+          EDITAR,
+          DESATIVAR,
+          EXCLUIR,
+          TRANSFERIR,
+          VINCULAR,
+          DESVINCULAR,
+          GERAR,
+          REMARCAR,
+          CANCELAR,
+          ABRIR_CHAMADA,
+          REGISTRAR_PRESENCA,
+          AVALIAR,
+          LOGIN,
+          LOGIN_FALHOU,
+        ]
+    EntidadeAuditoria:
+      type: string
+      enum:
+        [
+          usuario,
+          crianca,
+          responsavel,
+          vinculo_responsavel,
+          turma,
+          oficina,
+          matricula,
+          horario,
+          dia_nao_letivo,
+          sessao,
+          presenca,
+          justificativa,
+          registro_aula,
+          registro_nutricional,
+          alerta_nutricional,
+          historico,
+          escolaridade,
+          tipo_moradia,
+        ]
+
+    # ---------------------------------------------------------------- Auditoria
+    Auditoria:
+      type: object
+      required: [id, acao, entidade, entidadeId, descricao, alteracoes, createdAt, usuario]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        acao: { $ref: "#/components/schemas/AcaoAuditoria" }
+        entidade: { $ref: "#/components/schemas/EntidadeAuditoria" }
+        entidadeId: { type: [string, "null"] }
+        descricao: { type: [string, "null"] }
+        alteracoes:
+          description: |
+            Campos alterados. Cada campo traz `{ de, para }`, ou `{ sensivel: true }` para CPF, RG, raça/cor,
+            deficiência e saúde, sem valores. Senhas, hashes e tokens nunca aparecem.
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties:
+                oneOf:
+                  - type: object
+                    required: [de, para]
+                    properties:
+                      de: { type: [string, number, boolean, "null"] }
+                      para: { type: [string, number, boolean, "null"] }
+                    additionalProperties: false
+                  - type: object
+                    required: [sensivel]
+                    properties:
+                      sensivel: { const: true }
+                    additionalProperties: false
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        usuario:
+          description: Autor da ação. `null` em tentativas de login com e-mail inexistente.
+          $ref: "#/components/schemas/RefOpcional"
 
     # ---------------------------------------------------------------- Usuários
     Usuario:

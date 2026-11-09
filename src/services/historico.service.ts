@@ -5,6 +5,7 @@ import { AuthUser } from "../middlewares/auth.middleware"
 import { buildPage, parsePagination } from "../lib/pagination"
 import { todayDateOnly } from "../lib/datetime"
 import { normalizeSpaces, validateDateOnly, validateText } from "../lib/validators"
+import { comAuditoria } from "../lib/auditoria"
 
 export interface CreateHistoricoData {
   tipo?: unknown
@@ -56,10 +57,19 @@ export class HistoricoService {
     }
 
     // Aluno e usuário responsável são definidos pelo sistema, nunca pelo corpo da requisição.
-    return prisma.historicoAluno.create({
-      data: { criancaId, tipo, descricao, dataEvento, registradoPorId: actor.id },
-      select: historicoSelect,
-    })
+    return comAuditoria(
+      (tx) =>
+        tx.historicoAluno.create({
+          data: { criancaId, tipo, descricao, dataEvento, registradoPorId: actor.id },
+          select: historicoSelect,
+        }),
+      (item) => ({
+        acao: "CRIAR",
+        entidade: "historico",
+        entidadeId: item.id,
+        descricao: `Registro "${tipo}" no histórico da criança ${criancaId}.`,
+      }),
+    )
   }
 
   private async assertCrianca(id: string): Promise<void> {

@@ -32,6 +32,10 @@ O sistema guarda dados pessoais de **crianças e adolescentes** e de suas famíl
 
 Usuários têm nome, e-mail e telefone opcional. A lista completa de usuários é exclusiva de ADMIN. A coordenação vê o contato apenas dos professores ativos (`GET /usuarios/professores`), e o detalhe da oficina mostra só o nome dos professores.
 
+## Auditoria
+
+Toda alteração de dados e todo login ficam registrados, com o autor e a data, em uma tabela que o banco não deixa alterar nem apagar. Para não criar uma segunda cópia de dados sensíveis, a auditoria guarda **apenas o nome** dos campos de CPF, RG, raça/cor, deficiência, saúde, peso e altura, e nunca guarda senhas. Só o ADMIN consulta. Detalhes em [auditoria](regras-de-negocio/auditoria.md).
+
 ## Práticas obrigatórias
 
 - **Minimização:** cada rota devolve só o necessário para o perfil. Para isso existem os `select` separados por perfil em `crianca.service.ts`. Um campo novo precisa ser classificado nesta tabela antes de ser exposto ao professor.

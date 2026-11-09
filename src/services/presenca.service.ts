@@ -5,6 +5,7 @@ import { AuthUser } from "../middlewares/auth.middleware"
 import { assertPodeOperarSessao } from "../lib/access"
 import { todayDateOnly } from "../lib/datetime"
 import { validateEnum, validateRequiredId } from "../lib/validators"
+import { registrarAuditoria } from "../lib/auditoria"
 
 const STATUS_PRESENCA = Object.values(StatusPresenca)
 const MAX_ITENS_CHAMADA = 300
@@ -94,6 +95,12 @@ export class PresencaService {
         await tx.presenca.createMany({ data: ids.map((criancaId) => ({ criancaId, sessaoId })), skipDuplicates: true })
       }
       await sincronizarStatusSessao(tx, sessaoId)
+      await registrarAuditoria(tx, {
+        acao: "ABRIR_CHAMADA",
+        entidade: "sessao",
+        entidadeId: sessaoId,
+        descricao: `Lista de chamada com ${ids.length} criança(s).`,
+      })
     })
 
     return this.getPresencas(actor, sessaoId)
@@ -147,8 +154,12 @@ export class PresencaService {
     }
 
     const criancaIds = Array.from(porCrianca.keys())
-    const naLista = await prisma.presenca.count({ where: { sessaoId, criancaId: { in: criancaIds } } })
-    if (naLista !== criancaIds.length) {
+    const atuais = await prisma.presenca.findMany({
+      where: { sessaoId, criancaId: { in: criancaIds } },
+      select: { criancaId: true, status: true },
+    })
+    const anteriores = new Map(atuais.map((p) => [p.criancaId, p.status as string]))
+    if (atuais.length !== criancaIds.length) {
       throw new AppError(
         "Há crianças que não fazem parte da lista desta sessão. Abra a chamada para atualizar a lista.",
         400,
@@ -177,6 +188,23 @@ export class PresencaService {
         }
 
         await sincronizarStatusSessao(tx, sessaoId)
+
+        const contagem = { PRESENTE: 0, FALTOU: 0, PENDENTE: 0 }
+        for (const status of porCrianca.values()) contagem[status] += 1
+        await registrarAuditoria(tx, {
+          acao: "REGISTRAR_PRESENCA",
+          entidade: "sessao",
+          entidadeId: sessaoId,
+          descricao:
+            `${porCrianca.size} marcação(ões): ${contagem.PRESENTE} presente(s), ${contagem.FALTOU} falta(s), ` +
+            `${contagem.PENDENTE} desfeita(s).`,
+          alteracoes: Object.fromEntries(
+            Array.from(porCrianca, ([criancaId, status]) => [
+              criancaId,
+              { de: anteriores.get(criancaId) ?? null, para: status },
+            ]),
+          ),
+        })
       },
       { timeout: 30000 },
     )

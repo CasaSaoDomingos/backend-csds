@@ -9,6 +9,7 @@ import {
   validateOptionalText,
   validateText,
 } from "../lib/validators"
+import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
 
 export interface CreateOficinaData {
   nome: string
@@ -89,7 +90,15 @@ export class OficinaService {
       throw new AppError("Já existe uma oficina com este nome.", 400)
     }
 
-    return prisma.oficina.create({ data: { nome, slug, descricao, local }, select: oficinaSelect })
+    return comAuditoria(
+      (tx) => tx.oficina.create({ data: { nome, slug, descricao, local }, select: oficinaSelect }),
+      (oficina) => ({
+        acao: "CRIAR",
+        entidade: "oficina",
+        entidadeId: oficina.id,
+        descricao: `Oficina "${nome}" criada.`,
+      }),
+    )
   }
 
   // O slug é identificador estável: não muda quando a oficina é renomeada.
@@ -123,7 +132,15 @@ export class OficinaService {
       payload.ativa = validateBoolean(data.ativa, "ativa")
     }
 
-    return prisma.oficina.update({ where: { id }, data: payload, select: oficinaSelect })
+    return comAuditoria(
+      (tx) => tx.oficina.update({ where: { id }, data: payload, select: oficinaSelect }),
+      () => ({
+        acao: "EDITAR",
+        entidade: "oficina",
+        entidadeId: id,
+        alteracoes: alteracoesEntre(oficinaExists, payload),
+      }),
+    )
   }
 
   // O schema pede ativa = false para "remover" (preserva matrículas e histórico).
@@ -133,7 +150,15 @@ export class OficinaService {
       throw new AppError("Oficina não encontrada.", 404)
     }
 
-    await prisma.oficina.update({ where: { id }, data: { ativa: false } })
+    await comAuditoria(
+      (tx) => tx.oficina.update({ where: { id }, data: { ativa: false } }),
+      () => ({
+        acao: "DESATIVAR",
+        entidade: "oficina",
+        entidadeId: id,
+        descricao: `Oficina "${oficinaExists.nome}" desativada.`,
+      }),
+    )
     return { message: "Oficina desativada com sucesso." }
   }
 }

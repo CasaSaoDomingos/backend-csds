@@ -23,6 +23,7 @@ import {
   validateRequiredId,
 } from "../lib/validators"
 import { removerSessoesFuturas } from "./sessao.service"
+import { alteracoesEntre, comAuditoria, registrarAuditoria } from "../lib/auditoria"
 
 export interface CreateHorarioData {
   oficinaId: string
@@ -148,19 +149,28 @@ export class HorarioService {
     await assertProfessoresValidos(professorIds)
     await assertProfessoresLivresNoHorario(professorIds, diaSemana, horaInicio, horaFim, vigenteDe, vigenteAte)
 
-    const horario = await prisma.horarioRecorrente.create({
-      data: {
-        oficinaId,
-        turmaId,
-        diaSemana,
-        horaInicio,
-        horaFim,
-        vigenteDe,
-        vigenteAte,
-        professores: { create: professorIds.map((professorId) => ({ professorId })) },
-      },
-      select: horarioSelect,
-    })
+    const horario = await comAuditoria(
+      (tx) =>
+        tx.horarioRecorrente.create({
+          data: {
+            oficinaId,
+            turmaId,
+            diaSemana,
+            horaInicio,
+            horaFim,
+            vigenteDe,
+            vigenteAte,
+            professores: { create: professorIds.map((professorId) => ({ professorId })) },
+          },
+          select: horarioSelect,
+        }),
+      (criado) => ({
+        acao: "CRIAR",
+        entidade: "horario",
+        entidadeId: criado.id,
+        descricao: `Horário semanal: dia ${diaSemana}, ${horaInicio} às ${horaFim}.`,
+      }),
+    )
 
     return formatHorario(horario)
   }
@@ -235,6 +245,22 @@ export class HorarioService {
         select: horarioSelect,
       })
 
+      await registrarAuditoria(tx, {
+        acao: "EDITAR",
+        entidade: "horario",
+        entidadeId: id,
+        descricao: removidas > 0 ? `Sessões futuras removidas: ${removidas}.` : null,
+        alteracoes: alteracoesEntre(atual, {
+          oficinaId,
+          turmaId,
+          diaSemana,
+          horaInicio,
+          horaFim,
+          vigenteDe,
+          vigenteAte,
+          ativo,
+        }),
+      })
       return { horario: atualizado, sessoesRemovidas: removidas }
     })
 
@@ -284,6 +310,18 @@ export class HorarioService {
         }
       }
 
+      await registrarAuditoria(tx, {
+        acao: "EDITAR",
+        entidade: "horario",
+        entidadeId: id,
+        descricao: `Professores do horário e de ${sessaoIds.length} sessão(ões) futura(s) atualizados.`,
+        alteracoes: {
+          professorIds: {
+            de: atual.professores.map((item) => item.professorId).join(","),
+            para: professorIds.join(","),
+          },
+        },
+      })
       return tx.horarioRecorrente.findUniqueOrThrow({ where: { id }, select: horarioSelect })
     })
 
@@ -297,7 +335,14 @@ export class HorarioService {
 
     const removidas = await prisma.$transaction(async (tx) => {
       await tx.horarioRecorrente.update({ where: { id }, data: { ativo: false } })
-      return removerSessoesFuturas(tx, { horarioRecorrenteId: id, data: { gte: hoje } })
+      const total = await removerSessoesFuturas(tx, { horarioRecorrenteId: id, data: { gte: hoje } })
+      await registrarAuditoria(tx, {
+        acao: "DESATIVAR",
+        entidade: "horario",
+        entidadeId: id,
+        descricao: `Sessões futuras removidas: ${total}.`,
+      })
+      return total
     })
 
     return { message: "Horário desativado com sucesso.", sessoesRemovidas: removidas }

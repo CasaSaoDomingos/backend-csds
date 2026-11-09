@@ -409,6 +409,14 @@ describe("contrato OpenAPI: todas as rotas", () => {
     await chamar("DELETE", "/horarios/{id}", { params: { id: ids.horario }, status: 200 })
     await chamar("DELETE", "/turmas/{id}", { params: { id: ids.turma }, status: 200 })
   })
+
+  it("auditoria de tudo o que foi feito acima", async () => {
+    const todas = await chamar("GET", "/auditoria", { auth: admin, query: "limit=100", status: 200 })
+    expect(todas.body.meta.total).toBeGreaterThan(20)
+    await chamar("GET", "/auditoria", { auth: admin, query: "entidade=sessao&acao=REMARCAR", status: 200 })
+    await chamar("GET", "/auditoria", { auth: admin, query: "acao=INVALIDA", status: 400 })
+    await chamar("GET", "/auditoria", { status: 403 })
+  })
 })
 
 afterAll(() => {

@@ -2,11 +2,15 @@ import express from "express"
 import cors from "cors"
 import helmet from "helmet"
 import { env } from "./lib/env"
+import { contextoMiddleware } from "./lib/contexto"
 import { apiDocsEnabled, createApiDocsRouter } from "./lib/api-docs"
 import routes from "./routes/index"
 import { errorHandler } from "./middlewares/error.middleware"
 
 const app = express()
+
+// Contexto por requisição (quem está autenticado), usado pela auditoria.
+app.use(contextoMiddleware)
 
 // Documentação interativa (Swagger UI), só fora de produção. Fica antes do helmet porque
 // a política de segurança de conteúdo padrão bloqueia os scripts da página.
