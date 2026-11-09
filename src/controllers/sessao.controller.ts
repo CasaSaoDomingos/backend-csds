@@ -47,6 +47,24 @@ export class SessaoController {
     }
   }
 
+  public async remarcar(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await sessaoService.remarcarSessao(getActor(req), req.params.id as string, req.body)
+      res.status(200).json({ message: "Aula remarcada com sucesso.", sessao: result })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+  public async cancelar(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await sessaoService.cancelarSessao(getActor(req), req.params.id as string, req.body)
+      res.status(200).json({ message: "Aula cancelada com sucesso.", sessao: result })
+    } catch (error) {
+      next(error)
+    }
+  }
+
   public async setProfessores(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       const result = await sessaoService.setProfessores(req.params.id as string, req.body)

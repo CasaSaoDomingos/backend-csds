@@ -77,6 +77,7 @@ Legenda:
 | GET               | `/sessoes/:id`                                           | todos (†)            |
 | POST              | `/sessoes`, `/sessoes/gerar`                             | Coord.               |
 | PUT, DELETE       | `/sessoes/:id`                                           | Coord.               |
+| POST              | `/sessoes/:id/remarcacao`, `/sessoes/:id/cancelamento`   | Coord.               |
 | PUT               | `/sessoes/:id/professores`                               | Coord.               |
 | POST              | `/sessoes/:id/chamada`                                   | todos (†)            |
 | GET, PUT          | `/sessoes/:id/presencas`                                 | todos (†)            |
@@ -104,7 +105,7 @@ Legenda:
   - ninguém pode desativar a própria conta.
 - **`/criancas`:** o professor recebe a lista básica e a ficha reduzida, sem CPF, RG, endereço e dados socioeconômicos, mas com saúde e restrições. O professor também não filtra nem ordena por bairro, Bolsa Família, deficiência ou data de ingresso (403). Detalhes em [privacidade](privacidade-lgpd.md#quem-vê-o-quê).
 - **`/sessoes`:** o professor vê apenas as sessões em que está escalado. O detalhe de uma sessão exige ser professor escalado ou da coordenação.
-- **Chamada, presenças e justificativas:** exigem ser professor escalado na sessão ou da coordenação (403 caso contrário). O professor só abre a chamada a partir do dia da aula. Depois que a coordenação avalia uma justificativa, só ela pode alterá-la.
+- **Chamada, presenças e justificativas:** exigem ser professor escalado na sessão ou da coordenação (403 caso contrário). Ninguém abre a chamada nem marca presença antes do dia da aula. Depois que a coordenação avalia uma justificativa, só ela pode alterá-la.
 - **`/registros-aula`:**
   - o professor lista e altera apenas os próprios registros;
   - o professor só registra a partir de uma sessão em que a criança está na lista;

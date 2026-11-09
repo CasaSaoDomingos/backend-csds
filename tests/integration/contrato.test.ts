@@ -296,7 +296,31 @@ describe("contrato OpenAPI: todas as rotas", () => {
       status: 201,
       body: { oficinaId: ids.oficina, turmaId: ids.turma, data: "2030-02-01", horaInicio: "10:00", horaFim: "11:00" },
     })
-    await chamar("DELETE", "/sessoes/{id}", { params: { id: avulsa.body.sessao.id }, status: 200 })
+    const a = { id: avulsa.body.sessao.id }
+    await chamar("GET", "/sessoes", { query: "de=2030-02-01&ate=2030-02-28&remarcadas=true", status: 200 })
+    await chamar("PUT", "/sessoes/{id}", { params: a, body: { data: "2030-02-02" }, status: 400 })
+    await chamar("POST", "/sessoes/{id}/remarcacao", {
+      params: a,
+      body: { data: "2030-02-03", horaInicio: "10:00", horaFim: "11:00", justificativa: "curta" },
+      status: 400,
+    })
+    const remarcada = await chamar("POST", "/sessoes/{id}/remarcacao", {
+      params: a,
+      body: { data: "2030-02-03", horaInicio: "10:00", horaFim: "11:00", justificativa: "Quadra em reforma" },
+      status: 200,
+    })
+    expect(remarcada.body.sessao.dataOriginal).toBe("2030-02-01T00:00:00.000Z")
+    await chamar("POST", "/sessoes/{id}/cancelamento", {
+      params: a,
+      body: { justificativa: "Professor em formação externa" },
+      status: 200,
+    })
+    await chamar("POST", "/sessoes/{id}/cancelamento", {
+      params: a,
+      body: { justificativa: "Professor em formação externa" },
+      status: 409,
+    })
+    await chamar("DELETE", "/sessoes/{id}", { params: a, status: 200 })
   })
 
   it("chamada, justificativas e registros de aula", async () => {

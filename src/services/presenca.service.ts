@@ -57,6 +57,13 @@ const sincronizarStatusSessao = async (tx: Prisma.TransactionClient, sessaoId: s
   }
 }
 
+// Vale para todos os perfis: não há chamada de aula que ainda não aconteceu ("hoje" em Fortaleza).
+const assertNaoFutura = (data: Date): void => {
+  if (data.getTime() > todayDateOnly().getTime()) {
+    throw new AppError("A chamada só pode ser feita a partir do dia da aula.", 400)
+  }
+}
+
 export class PresencaService {
   // Monta (ou atualiza) a lista: crianças ativas da turma com matrícula ATIVA na oficina
   // desde antes da aula. Pode ser chamada de novo: só acrescenta/remove quem ainda está PENDENTE.
@@ -67,9 +74,7 @@ export class PresencaService {
     if (sessao.status === "CANCELADA") {
       throw new AppError("A sessão está cancelada.", 400)
     }
-    if (actor.role === "PROFESSOR" && sessao.data.getTime() > todayDateOnly().getTime()) {
-      throw new AppError("A chamada só pode ser aberta a partir do dia da aula.", 400)
-    }
+    assertNaoFutura(sessao.data)
 
     const elegiveis = await prisma.crianca.findMany({
       where: {
@@ -122,6 +127,7 @@ export class PresencaService {
     if (sessao.status === "CANCELADA") {
       throw new AppError("A sessão está cancelada.", 400)
     }
+    assertNaoFutura(sessao.data)
 
     const lista = data?.presencas
     if (!Array.isArray(lista) || lista.length === 0) {

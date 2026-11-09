@@ -27,15 +27,28 @@ O calendário tem três peças:
 ## Sessões
 
 - `POST /sessoes/gerar` cria as sessões de um período, de até 366 dias, a partir dos horários ativos. Pula os dias não letivos e copia os professores do horário.
-- **A geração é idempotente:** sessões que já existem para o mesmo horário e data são ignoradas. A resposta informa `criadas` e `jaExistentes`.
+- **A geração é idempotente:** sessões que já existem para o mesmo horário e data são ignoradas. A resposta informa `criadas` e `jaExistentes`. A data original de uma aula remarcada também conta como ocupada, então gerar de novo não recria a aula ali.
 - Sessões avulsas são criadas por `POST /sessoes`.
 - Status: `AGENDADA`, `REALIZADA` (quando a chamada termina sem pendências) e `CANCELADA`.
-- Troca de turma ou oficina de uma sessão é bloqueada quando já há presença registrada: cancele a sessão e crie outra.
-- Mudança de data ou horário verifica conflito com outras sessões dos professores escalados.
-- `DELETE` apaga sessões sem presenças. Se já houver presenças, **cancela** a sessão, preservando o histórico.
-- Sem `de` e `ate`, a listagem traz o mês atual. O **professor vê apenas as próprias sessões**.
+- `PUT /sessoes/:id` edita só turma, oficina e observação. Troca de turma ou oficina é bloqueada quando já há presença registrada: cancele a sessão e crie outra. Enviar `data`, `horaInicio`, `horaFim` ou `status` retorna 400.
+- `DELETE` apaga só sessões **sem nenhuma presença**. Se a lista de chamada já foi aberta, retorna 409: use o cancelamento.
+- Sem `de` e `ate`, a listagem traz o mês atual. O **professor vê apenas as próprias sessões**, já com a justificativa de remarcações e cancelamentos.
 
-Remarcar e cancelar com justificativa obrigatória e data original guardada está planejado em [backend-csds#6](https://github.com/CasaSaoDomingos/backend-csds/issues/6).
+## Remarcar e cancelar aulas
+
+Data, horário e status só mudam por estes dois fluxos, que exigem **justificativa** (de 10 a 500 caracteres) e registram quem alterou e quando (`alteradaPor` e `alteradaEm`).
+
+| Regra                       | Remarcação (`POST /sessoes/:id/remarcacao`)                                                                                      | Cancelamento (`POST /sessoes/:id/cancelamento`)   |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- |
+| Corpo                       | `{ data, horaInicio, horaFim, justificativa }`                                                                                   | `{ justificativa }`                               |
+| Aula com chamada registrada | 409. Presença diferente de `PENDENTE` trava a aula.                                                                              | 409                                               |
+| Aula já cancelada           | 409. Crie uma nova sessão.                                                                                                       | 409                                               |
+| Data original               | A **primeira** remarcação guarda `dataOriginal`, `horaInicioOriginal` e `horaFimOriginal`. As seguintes não mudam esses campos.  | Não muda                                          |
+| Outras verificações         | Nova data em dia não letivo (409), horário semanal que já tem aula na nova data (409), professor ocupado (409), nada mudou (400) | —                                                 |
+| Lista de chamada pendente   | Descartada: é montada de novo para a nova data, pois depende das matrículas iniciadas até a aula                                 | Mantida                                           |
+| Resultado                   | Status volta a `AGENDADA`                                                                                                        | Status `CANCELADA`; a aula continua no calendário |
+
+`justificativaAlteracao` guarda o motivo da última mudança. O histórico completo de alterações fica para a auditoria ([backend-csds#7](https://github.com/CasaSaoDomingos/backend-csds/issues/7)).
 
 ## Rotas
 
@@ -50,10 +63,12 @@ Remarcar e cancelar com justificativa obrigatória e data original guardada est�
 | GET    | `/dias-nao-letivos`         | todos                        | Lista (filtros `de`, `ate` e `turmaId`)                                                          |
 | POST   | `/dias-nao-letivos`         | Coord.                       | `{ data, descricao, turmaId? }`                                                                  |
 | DELETE | `/dias-nao-letivos/:id`     | Coord.                       | Remove                                                                                           |
-| GET    | `/sessoes`                  | todos                        | Calendário (filtros `de`, `ate`, `turmaId`, `oficinaId`, `professorId` e `status`)               |
+| GET    | `/sessoes`                  | todos                        | Calendário (filtros `de`, `ate`, `turmaId`, `oficinaId`, `professorId`, `status` e `remarcadas`) |
 | GET    | `/sessoes/:id`              | professor escalado ou Coord. | Detalhe                                                                                          |
 | POST   | `/sessoes`                  | Coord.                       | Sessão avulsa: `{ oficinaId, turmaId, data, horaInicio, horaFim, professorIds?, observacao? }`   |
 | POST   | `/sessoes/gerar`            | Coord.                       | `{ de, ate, turmaId?, oficinaId?, horarioIds? }`                                                 |
-| PUT    | `/sessoes/:id`              | Coord.                       | Edita data, horário, status, observação, turma ou oficina                                        |
+| PUT    | `/sessoes/:id`              | Coord.                       | Edita observação, turma ou oficina                                                               |
+| POST   | `/sessoes/:id/remarcacao`   | Coord.                       | `{ data, horaInicio, horaFim, justificativa }`                                                   |
+| POST   | `/sessoes/:id/cancelamento` | Coord.                       | `{ justificativa }`                                                                              |
 | PUT    | `/sessoes/:id/professores`  | Coord.                       | `{ professorIds }`, para escalar um substituto                                                   |
-| DELETE | `/sessoes/:id`              | Coord.                       | Apaga ou cancela                                                                                 |
+| DELETE | `/sessoes/:id`              | Coord.                       | Apaga sessão sem presenças                                                                       |

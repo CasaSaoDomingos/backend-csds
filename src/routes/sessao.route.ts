@@ -23,6 +23,13 @@ sessaoRoutes.get("/:id", (req, res, next) => sessaoController.getById(req, res, 
 sessaoRoutes.put("/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
   sessaoController.update(req, res, next),
 )
+// Remarcar e cancelar exigem justificativa e ficam registrados na sessão.
+sessaoRoutes.post("/:id/remarcacao", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  sessaoController.remarcar(req, res, next),
+)
+sessaoRoutes.post("/:id/cancelamento", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  sessaoController.cancelar(req, res, next),
+)
 sessaoRoutes.put("/:id/professores", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
   sessaoController.setProfessores(req, res, next),
 )

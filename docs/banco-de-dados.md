@@ -68,14 +68,14 @@ erDiagram
 
 O que acontece com os registros dependentes quando um registro é apagado:
 
-| Relação                                                                         | `onDelete` | Efeito                                                                           |
-| ------------------------------------------------------------------------------- | ---------- | -------------------------------------------------------------------------------- |
-| `HistoricoAluno` → `Crianca`                                                    | `Restrict` | Uma criança com histórico não pode ser apagada. O fluxo normal é o desligamento. |
-| `Presenca` → `SessaoOficina`                                                    | `Restrict` | Uma sessão com chamada não pode ser apagada, apenas cancelada.                   |
-| `Oficina`, `Turma` → sessões, horários e matrículas                             | `Restrict` | Oficinas e turmas são desativadas.                                               |
-| `HorarioProfessor`, `SessaoProfessor` → `Usuario`                               | `Restrict` | Professores escalados não são apagados. Usuários são desativados.                |
-| Vínculos da criança (responsáveis, matrículas, presenças, registros e nutrição) | `Cascade`  | Só ocorre se a criança for apagada, o que o histórico impede na prática.         |
-| Campos de autoria (`criadoPor`, `registradoPor` e outros)                       | `SetNull`  | O registro permanece, sem o autor.                                               |
+| Relação                                                                         | `onDelete` | Efeito                                                                                      |
+| ------------------------------------------------------------------------------- | ---------- | ------------------------------------------------------------------------------------------- |
+| `HistoricoAluno` → `Crianca`                                                    | `Restrict` | Uma criança com histórico não pode ser apagada. O fluxo normal é o desligamento.            |
+| `Presenca` → `SessaoOficina`                                                    | `Restrict` | Uma sessão com lista de chamada não pode ser apagada, apenas cancelada (com justificativa). |
+| `Oficina`, `Turma` → sessões, horários e matrículas                             | `Restrict` | Oficinas e turmas são desativadas.                                                          |
+| `HorarioProfessor`, `SessaoProfessor` → `Usuario`                               | `Restrict` | Professores escalados não são apagados. Usuários são desativados.                           |
+| Vínculos da criança (responsáveis, matrículas, presenças, registros e nutrição) | `Cascade`  | Só ocorre se a criança for apagada, o que o histórico impede na prática.                    |
+| Campos de autoria (`criadoPor`, `registradoPor` e outros)                       | `SetNull`  | O registro permanece, sem o autor.                                                          |
 
 ## Autoria e auditoria
 
