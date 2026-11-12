@@ -3256,7 +3256,7 @@ components:
         geradoEm: { $ref: "#/components/schemas/DataHora" }
         cards:
           type: object
-          required: [totalAlunos, bolsaFamilia, comDeficiencia, mediaPessoasPorCasa, precisamTransporte]
+          required: [totalAlunos, bolsaFamilia, comDeficiencia, mediaPessoasPorCasa, precisamTransporte, frequencia]
           properties:
             totalAlunos: { type: integer }
             bolsaFamilia: { $ref: "#/components/schemas/QuantidadePercentual" }
@@ -3268,6 +3268,17 @@ components:
                 valor: { type: [number, "null"] }
                 informados: { type: integer, description: Alunos com o total de pessoas informado. }
             precisamTransporte: { $ref: "#/components/schemas/QuantidadePercentual" }
+            frequencia:
+              description: |
+                Frequência no ano filtrado: aulas não canceladas, sem presença PENDENTE. `taxaMedia` é a média das
+                taxas individuais (cada aluno pesa igual) e é `null` sem chamadas. Alunos sem chamada não entram.
+              type: object
+              required: [taxaMedia, abaixoDoLimite, limite, alunosComChamada]
+              properties:
+                taxaMedia: { type: [number, "null"], example: 82.4 }
+                abaixoDoLimite: { type: integer, description: Alunos com taxa menor que `limite`. }
+                limite: { type: number, example: 75 }
+                alunosComChamada: { type: integer, description: Base do cálculo. }
         perfilAlunos:
           type: object
           required: [idade, genero, racaCor]
@@ -3319,7 +3330,7 @@ components:
             restricoesAlimentares: { type: array, items: { $ref: "#/components/schemas/ItemContagem" } }
         vulnerabilidade:
           type: object
-          required: [distribuicao, mediaPontos]
+          required: [distribuicao, mediaPontos, indiceMedioPercentual]
           properties:
             distribuicao:
               type: array
@@ -3331,6 +3342,10 @@ components:
                     properties:
                       nivel: { $ref: "#/components/schemas/NivelVulnerabilidade" }
             mediaPontos: { type: [number, "null"] }
+            indiceMedioPercentual:
+              description: Pontos obtidos sobre o máximo possível (5 critérios por aluno), em %. `null` sem alunos.
+              type: [number, "null"]
+              example: 35
     HistoricoCrianca:
       type: object
       required: [crianca, periodo, frequenciaPorOficina, registrosAula, nutricao]

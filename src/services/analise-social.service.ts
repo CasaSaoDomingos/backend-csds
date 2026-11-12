@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "../lib/prisma"
 import { todayDateOnly } from "../lib/datetime"
+import { LIMITE_FREQUENCIA_BAIXA, frequenciaBaixa, taxaPresenca } from "../lib/frequencia"
 import { CORES_RACA, NivelVulnerabilidade } from "../lib/ficha"
 import { FAIXAS_ETARIAS, calcularIdade, faixaEtaria } from "../lib/idade"
 import { calcularVulnerabilidade } from "../lib/vulnerabilidade"
@@ -75,7 +76,50 @@ const NIVEIS: { nivel: NivelVulnerabilidade; rotulo: string }[] = [
   { nivel: "ALTA", rotulo: "Alta (4 a 5 pontos)" },
 ]
 
+// Frequência dos alunos do filtro no ano: aulas não canceladas, sem presença PENDENTE.
+// Uma única consulta agrupada por criança e status (sem N+1).
+// taxaMedia é a média das taxas individuais: cada aluno pesa igual, faça muitas ou poucas aulas.
+export interface FrequenciaAnalise {
+  taxaMedia: number | null
+  abaixoDoLimite: number
+  limite: number
+  alunosComChamada: number
+}
+
 export class AnaliseSocialService {
+  private async calcularFrequencia(alunos: Prisma.CriancaWhereInput, ano: number): Promise<FrequenciaAnalise> {
+    const grupos = await prisma.presenca.groupBy({
+      by: ["criancaId", "status"],
+      where: {
+        crianca: alunos,
+        status: { in: ["PRESENTE", "FALTOU"] },
+        sessao: {
+          status: { not: "CANCELADA" },
+          data: { gte: new Date(Date.UTC(ano, 0, 1)), lte: new Date(Date.UTC(ano, 11, 31)) },
+        },
+      },
+      _count: { _all: true },
+    })
+
+    const porCrianca = new Map<string, { presentes: number; faltas: number }>()
+    for (const grupo of grupos) {
+      const atual = porCrianca.get(grupo.criancaId) ?? { presentes: 0, faltas: 0 }
+      if (grupo.status === "PRESENTE") atual.presentes += grupo._count._all
+      else atual.faltas += grupo._count._all
+      porCrianca.set(grupo.criancaId, atual)
+    }
+
+    const taxas = Array.from(porCrianca.values(), ({ presentes, faltas }) => taxaPresenca(presentes, faltas) as number)
+    const soma = taxas.reduce((total, taxa) => total + taxa, 0)
+
+    return {
+      taxaMedia: taxas.length === 0 ? null : Math.round((soma / taxas.length) * 10) / 10,
+      abaixoDoLimite: taxas.filter(frequenciaBaixa).length,
+      limite: LIMITE_FREQUENCIA_BAIXA,
+      alunosComChamada: taxas.length,
+    }
+  }
+
   public async getAnaliseSocial(query: AnaliseSocialQuery = {}) {
     const hoje = todayDateOnly()
     const anoAtual = hoje.getUTCFullYear()
@@ -88,8 +132,9 @@ export class AnaliseSocialService {
 
     const where = buildAlunosWhere({ ano, serie, bairro })
 
-    const [alunos, limites, dominios] = await Promise.all([
+    const [alunos, frequencia, limites, dominios] = await Promise.all([
       prisma.crianca.findMany({ where, select: alunoAnaliseSelect }),
+      this.calcularFrequencia(where, ano),
       prisma.crianca.aggregate({ _min: { dataIngresso: true }, _max: { dataIngresso: true } }),
       new DominioService().listar(),
     ])
@@ -113,6 +158,7 @@ export class AnaliseSocialService {
     let diabetes = 0
     let hipertensao = 0
     let somaPontos = 0
+    let somaPontosMaximos = 0
 
     const faixas = FAIXAS_ETARIAS.map((f) => ({ rotulo: f.rotulo, quantidade: 0 }))
     let masculino = 0
@@ -172,6 +218,7 @@ export class AnaliseSocialService {
       const v = calcularVulnerabilidade(a)
       niveis[v.nivel]++
       somaPontos += v.pontos
+      somaPontosMaximos += Object.keys(v.criterios).length
     }
 
     return {
@@ -190,6 +237,7 @@ export class AnaliseSocialService {
           informados: comPessoasInformadas,
         },
         precisamTransporte: { quantidade: transporte, percentual: percentual(transporte, total) },
+        frequencia,
       },
 
       perfilAlunos: {
@@ -232,6 +280,8 @@ export class AnaliseSocialService {
       vulnerabilidade: {
         distribuicao: NIVEIS.map(({ nivel, rotulo }) => ({ nivel, ...item(rotulo, niveis[nivel], total) })),
         mediaPontos: total === 0 ? null : Math.round((somaPontos / total) * 10) / 10,
+        // Índice médio da Casa: pontos obtidos sobre o máximo possível (5 critérios por aluno).
+        indiceMedioPercentual: somaPontosMaximos === 0 ? null : percentual(somaPontos, somaPontosMaximos),
       },
     }
   }
