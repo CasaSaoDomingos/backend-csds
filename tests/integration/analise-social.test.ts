@@ -3,7 +3,15 @@ import { beforeEach, describe, expect, it } from "vitest"
 import app from "../../src/app"
 import { prisma } from "../../src/lib/prisma"
 import { resetDatabase } from "../support/database"
-import { criarCrianca, criarDominios, criarUsuario, dataUtc } from "../support/factories"
+import {
+  criarCrianca,
+  criarDominios,
+  criarOficina,
+  criarSessao,
+  criarTurma,
+  criarUsuario,
+  dataUtc,
+} from "../support/factories"
 
 beforeEach(resetDatabase)
 
@@ -95,6 +103,7 @@ describe("GET /relatorios/analise-social", () => {
       comDeficiencia: { quantidade: 0, percentual: 0 },
       mediaPessoasPorCasa: { valor: 4.3, informados: 3 },
       precisamTransporte: { quantidade: 1, percentual: 25 },
+      frequencia: { taxaMedia: null, abaixoDoLimite: 0, limite: 75, alunosComChamada: 0 },
     })
   })
 
@@ -110,6 +119,8 @@ describe("GET /relatorios/analise-social", () => {
     )
     expect(porNivel).toEqual({ BAIXA: [2, 50], MEDIA: [1, 25], ALTA: [1, 25] })
     expect(body.vulnerabilidade.mediaPontos).toBe(1.8)
+    // 7 pontos de 20 possíveis (4 alunos x 5 critérios).
+    expect(body.vulnerabilidade.indiceMedioPercentual).toBe(35)
   })
 
   it("monta o perfil de alunos, famílias, origem e saúde", async () => {
@@ -162,6 +173,8 @@ describe("GET /relatorios/analise-social", () => {
     expect(body.cards.bolsaFamilia.percentual).toBe(0)
     expect(body.cards.mediaPessoasPorCasa.valor).toBeNull()
     expect(body.vulnerabilidade.mediaPontos).toBeNull()
+    expect(body.vulnerabilidade.indiceMedioPercentual).toBeNull()
+    expect(body.cards.frequencia).toEqual({ taxaMedia: null, abaixoDoLimite: 0, limite: 75, alunosComChamada: 0 })
   })
 
   it("devolve as opções de filtro e rejeita ano inválido", async () => {
@@ -174,5 +187,99 @@ describe("GET /relatorios/analise-social", () => {
     const { auth } = await criarUsuario("ADMIN")
     const invalido = await request(app).get("/relatorios/analise-social?ano=1990").set("Authorization", auth)
     expect(invalido.status).toBe(400)
+  })
+
+  it("calcula a frequência média e quem está abaixo de 75%, respeitando ano e filtros", async () => {
+    await montarCenario()
+    const [turma, oficina] = await Promise.all([criarTurma("Manhã"), criarOficina("Judô")])
+    const id = async (nome: string) => (await prisma.crianca.findFirstOrThrow({ where: { nome } })).id
+    const [a, b, c] = await Promise.all([id("A"), id("B"), id("C")])
+
+    // Uma aula por data; marca o status de cada criança informada.
+    const aula = async (data: string, marcacoes: [string, "PRESENTE" | "FALTOU" | "PENDENTE"][], cancelada = false) => {
+      const sessao = await criarSessao({
+        oficinaId: oficina.id,
+        turmaId: turma.id,
+        data: dataUtc(data),
+        status: cancelada ? "CANCELADA" : "AGENDADA",
+      })
+      await prisma.presenca.createMany({
+        data: marcacoes.map(([criancaId, status]) => ({ criancaId, sessaoId: sessao.id, status })),
+      })
+    }
+
+    // A: 4 de 4 (100%). B: 2 de 3 (66,7%, abaixo). C: 3 de 4 (75%, no limite, não entra).
+    await aula("2025-03-03", [
+      [a, "PRESENTE"],
+      [b, "PRESENTE"],
+      [c, "PRESENTE"],
+    ])
+    await aula("2025-03-10", [
+      [a, "PRESENTE"],
+      [b, "FALTOU"],
+      [c, "FALTOU"],
+    ])
+    await aula("2025-03-17", [
+      [a, "PRESENTE"],
+      [b, "PRESENTE"],
+      [c, "PRESENTE"],
+    ])
+    await aula("2025-03-24", [
+      [a, "PRESENTE"],
+      [c, "PRESENTE"],
+    ])
+    // Não contam: aula cancelada, presença pendente e aula de outro ano.
+    await aula("2025-03-31", [[b, "FALTOU"]], true)
+    await aula("2025-04-07", [[b, "PENDENTE"]])
+    await aula("2024-05-06", [
+      [b, "FALTOU"],
+      [c, "FALTOU"],
+    ])
+
+    const geral = (await analise()).body.cards.frequencia
+    // Média das taxas individuais: (100 + 66,7 + 75) / 3.
+    expect(geral).toEqual({ taxaMedia: 80.6, abaixoDoLimite: 1, limite: 75, alunosComChamada: 3 })
+
+    const liberdade = (await analise(`ano=${ANO}&bairro=Liberdade`)).body.cards.frequencia
+    expect(liberdade).toEqual({ taxaMedia: 75, abaixoDoLimite: 0, limite: 75, alunosComChamada: 1 })
+  })
+
+  it("responde em tempo adequado com 500 alunos e 5.000 presenças", async () => {
+    await prisma.crianca.createMany({
+      data: Array.from({ length: 500 }, (_, i) => ({
+        nome: `Aluno ${i}`,
+        dataNascimento: dataUtc("2015-01-01"),
+        nomeMae: "Mãe",
+        bairro: i % 2 === 0 ? "Centro" : "Liberdade",
+        cidade: "Campina Grande",
+        dataIngresso: dataUtc("2025-01-10"),
+        consentimentoLgpd: true,
+        recebeBolsaFamilia: i % 3 === 0,
+      })),
+    })
+    const criancas = await prisma.crianca.findMany({ select: { id: true } })
+    const [turma, oficina] = await Promise.all([criarTurma("Manhã"), criarOficina("Judô")])
+    for (let semana = 0; semana < 10; semana++) {
+      const sessao = await criarSessao({
+        oficinaId: oficina.id,
+        turmaId: turma.id,
+        data: dataUtc(`2025-03-${String(semana + 1).padStart(2, "0")}`),
+      })
+      await prisma.presenca.createMany({
+        data: criancas.map(({ id }, i) => ({
+          criancaId: id,
+          sessaoId: sessao.id,
+          status: (i + semana) % 4 === 0 ? ("FALTOU" as const) : ("PRESENTE" as const),
+        })),
+      })
+    }
+
+    const inicio = performance.now()
+    const { body } = await analise()
+    const duracao = performance.now() - inicio
+
+    expect(body.cards.totalAlunos).toBe(500)
+    expect(body.cards.frequencia.alunosComChamada).toBe(500)
+    expect(duracao).toBeLessThan(3000)
   })
 })

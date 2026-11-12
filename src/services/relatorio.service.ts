@@ -14,6 +14,7 @@ import {
 } from "../lib/datetime"
 import { parseStringQuery, validateEnum } from "../lib/validators"
 import { formatRegistroNutricional } from "./nutricao.service"
+import { taxaPresenca } from "../lib/frequencia"
 
 const AGRUPAMENTOS = ["crianca", "oficina", "turma", "mes"] as const
 type Agrupamento = (typeof AGRUPAMENTOS)[number]
@@ -53,10 +54,7 @@ const sessaoResumoSelect = {
   _count: { select: { presencas: true } },
 } satisfies Prisma.SessaoOficinaSelect
 
-const taxa = (presentes: number, faltas: number): number | null => {
-  const base = presentes + faltas
-  return base === 0 ? null : Math.round((presentes / base) * 1000) / 10
-}
+const taxa = taxaPresenca
 
 export class RelatorioService {
   // Painel inicial: o conteúdo muda conforme o perfil.
