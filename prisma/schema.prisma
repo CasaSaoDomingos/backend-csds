@@ -523,8 +523,10 @@ model SessaoProfessor {
 // O backend gera as linhas (status PENDENTE) quando a sessão é aberta,
 // a partir das matrículas ATIVAS na oficina + crianças da turma da sessão.
 model Presenca {
-  id     String         @id @default(uuid())
-  status StatusPresenca @default(PENDENTE)
+  id            String         @id @default(uuid())
+  status        StatusPresenca @default(PENDENTE)
+  // Estrelas de comportamento, de 1 a 5. Só para PRESENTE (CHECK no banco, na migração).
+  comportamento Int?
 
   sessaoId String
   sessao   SessaoOficina @relation(fields: [sessaoId], references: [id], onDelete: Restrict)

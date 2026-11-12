@@ -16,11 +16,10 @@ Cada documento descreve as regras e as rotas de um módulo. As permissões por p
 
 ## Planejado
 
-| Módulo                               | Issue                                                                        |
-| ------------------------------------ | ---------------------------------------------------------------------------- |
-| Estrelas de comportamento na chamada | [backend-csds#10](https://github.com/CasaSaoDomingos/backend-csds/issues/10) |
-| Relatórios de comportamento          | [backend-csds#11](https://github.com/CasaSaoDomingos/backend-csds/issues/11) |
-| Ranking de comportamento, por turma  | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
+| Módulo                              | Issue                                                                        |
+| ----------------------------------- | ---------------------------------------------------------------------------- |
+| Relatórios de comportamento         | [backend-csds#11](https://github.com/CasaSaoDomingos/backend-csds/issues/11) |
+| Ranking de comportamento, por turma | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
 
 ## Fluxo da rotina
 

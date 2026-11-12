@@ -351,7 +351,7 @@ describe("contrato OpenAPI: todas as rotas", () => {
     await chamar("PUT", "/sessoes/{id}/presencas", {
       auth: professor,
       params: s,
-      body: { presencas: [{ criancaId: ids.crianca, status: "PRESENTE" }] },
+      body: { presencas: [{ criancaId: ids.crianca, status: "PRESENTE", comportamento: 4 }] },
       status: 200,
     })
     const registro = await chamar("POST", "/registros-aula", {
