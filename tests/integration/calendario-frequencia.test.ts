@@ -103,7 +103,7 @@ describe("chamada e taxa de presença", () => {
     const nomes = res.body.presencas.map((p: { crianca: { nome: string } }) => p.crianca.nome)
     expect(nomes).toEqual(["Alice", "Bento", "Caio", "Davi"])
     expect(nomes).not.toContain(semMatricula.nome)
-    expect(res.body.resumo).toEqual({ total: 4, presentes: 0, faltas: 0, pendentes: 4 })
+    expect(res.body.resumo).toEqual({ total: 4, presentes: 0, faltas: 0, pendentes: 4, semAvaliacao: 0 })
   })
 
   it("professor não escalado não opera a sessão", async () => {
@@ -130,7 +130,7 @@ describe("chamada e taxa de presença", () => {
         ],
       })
     expect(marcacao.status).toBe(200)
-    expect(marcacao.body.resumo).toEqual({ total: 4, presentes: 2, faltas: 1, pendentes: 1 })
+    expect(marcacao.body.resumo).toEqual({ total: 4, presentes: 2, faltas: 1, pendentes: 1, semAvaliacao: 2 })
 
     const freq = await request(app)
       .get(`/relatorios/frequencia?de=2026-03-01&ate=2026-03-31&agrupar=turma&turmaId=${turma.id}`)
@@ -140,18 +140,22 @@ describe("chamada e taxa de presença", () => {
     expect(freq.body.totais).toMatchObject({ presentes: 2, faltas: 1, pendentes: 1, taxaPresenca: 66.7 })
   })
 
-  it("a sessão só vira REALIZADA quando não resta presença pendente", async () => {
+  it("a sessão só vira REALIZADA sem presença pendente e com todos os presentes avaliados", async () => {
     const { professor, criancas, sessao } = await prepararAula()
     await request(app).post(`/sessoes/${sessao.id}/chamada`).set("Authorization", professor.auth).expect(200)
 
-    const marcar = (status: string) =>
+    const marcar = (status: string, comportamento?: number) =>
       request(app)
         .put(`/sessoes/${sessao.id}/presencas`)
         .set("Authorization", professor.auth)
-        .send({ presencas: criancas.map((c) => ({ criancaId: c.id, status })) })
+        .send({ presencas: criancas.map((c) => ({ criancaId: c.id, status, comportamento })) })
+    const statusSessao = async () => (await prisma.sessaoOficina.findUniqueOrThrow({ where: { id: sessao.id } })).status
 
     await marcar("PRESENTE").expect(200)
-    expect((await prisma.sessaoOficina.findUniqueOrThrow({ where: { id: sessao.id } })).status).toBe("REALIZADA")
+    expect(await statusSessao()).toBe("AGENDADA") // faltam as estrelas
+
+    await marcar("PRESENTE", 4).expect(200)
+    expect(await statusSessao()).toBe("REALIZADA")
 
     await marcar("PENDENTE").expect(200)
     expect((await prisma.sessaoOficina.findUniqueOrThrow({ where: { id: sessao.id } })).status).toBe("AGENDADA")

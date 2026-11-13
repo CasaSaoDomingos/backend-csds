@@ -1554,7 +1554,9 @@ paths:
       summary: Marcar presenças e faltas
       description: |
         Até 300 crianças por envio. Aula futura ou cancelada não recebe presença (400).
-        A sessão vira REALIZADA quando não resta presença PENDENTE.
+        `comportamento` são as estrelas (1 a 5), só para PRESENTE. Sem o campo, o presente mantém as estrelas
+        que já tinha; `null` apaga; mudar para FALTOU ou PENDENTE apaga.
+        A sessão vira REALIZADA quando não resta presença PENDENTE e todos os presentes têm estrelas.
         Deixar de marcar falta apaga a justificativa.
       x-perfis: [professor escalado, COORDENADOR, ADMIN]
       requestBody:
@@ -1575,6 +1577,11 @@ paths:
                     properties:
                       criancaId: { type: string }
                       status: { $ref: "#/components/schemas/StatusPresenca" }
+                      comportamento:
+                        description: Estrelas de comportamento. Só para PRESENTE.
+                        type: [integer, "null"]
+                        minimum: 1
+                        maximum: 5
       responses:
         "200":
           description: Lista atualizada.
@@ -3028,20 +3035,22 @@ components:
             turma: { $ref: "#/components/schemas/Ref" }
         resumo:
           type: object
-          required: [total, presentes, faltas, pendentes]
+          required: [total, presentes, faltas, pendentes, semAvaliacao]
           properties:
             total: { type: integer }
             presentes: { type: integer }
             faltas: { type: integer }
             pendentes: { type: integer }
+            semAvaliacao: { type: integer, description: Presentes ainda sem estrelas de comportamento. }
         presencas:
           type: array
           items:
             type: object
-            required: [id, status, registradaEm, crianca, registradaPor, justificativa]
+            required: [id, status, comportamento, registradaEm, crianca, registradaPor, justificativa]
             properties:
               id: { $ref: "#/components/schemas/Uuid" }
               status: { $ref: "#/components/schemas/StatusPresenca" }
+              comportamento: { type: [integer, "null"], minimum: 1, maximum: 5, description: Estrelas (1 a 5). }
               registradaEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
               crianca:
                 type: object
