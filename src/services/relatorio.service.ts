@@ -14,7 +14,8 @@ import {
 } from "../lib/datetime"
 import { parseStringQuery, validateEnum } from "../lib/validators"
 import { formatRegistroNutricional } from "./nutricao.service"
-import { taxaPresenca } from "../lib/frequencia"
+import { frequenciaBaixa, taxaPresenca } from "../lib/frequencia"
+import { calcularVulnerabilidade } from "../lib/vulnerabilidade"
 
 const AGRUPAMENTOS = ["crianca", "oficina", "turma", "mes"] as const
 type Agrupamento = (typeof AGRUPAMENTOS)[number]
@@ -93,9 +94,16 @@ export class RelatorioService {
   // Ficha completa da criança: frequência por oficina, últimos registros de aula e nutrição.
   // Sem período informado, considera os últimos 12 meses.
   public async getHistoricoCrianca(id: string, query: HistoricoCriancaQuery = {}) {
-    const crianca = await prisma.crianca.findUnique({
+    const registro = await prisma.crianca.findUnique({
       where: { id },
       select: {
+        // Só para o índice de vulnerabilidade (não vão na resposta).
+        recebeBolsaFamilia: true,
+        totalPessoasCasa: true,
+        precisaTransporteEscolar: true,
+        escolaridadeMae: { select: { baixa: true } },
+        escolaridadePai: { select: { baixa: true } },
+        tipoMoradia: { select: { precaria: true } },
         id: true,
         nome: true,
         dataNascimento: true,
@@ -113,9 +121,26 @@ export class RelatorioService {
         },
       },
     })
-    if (!crianca) {
+    if (!registro) {
       throw new AppError("Criança não encontrada.", 404)
     }
+    const {
+      recebeBolsaFamilia,
+      totalPessoasCasa,
+      precisaTransporteEscolar,
+      escolaridadeMae,
+      escolaridadePai,
+      tipoMoradia,
+      ...crianca
+    } = registro
+    const vulnerabilidade = calcularVulnerabilidade({
+      recebeBolsaFamilia,
+      totalPessoasCasa,
+      precisaTransporteEscolar,
+      escolaridadeMae,
+      escolaridadePai,
+      tipoMoradia,
+    })
 
     const hoje = todayDateOnly()
     const periodo =
@@ -123,38 +148,100 @@ export class RelatorioService {
         ? { de: addDays(hoje, -365), ate: hoje }
         : parseDateRange(query, 366)
 
-    const [frequenciaPorOficina, registrosAula, medidas, alertasAbertos] = await Promise.all([
-      this.calcularFrequencia(periodo, "oficina", { criancaId: id }),
-      prisma.registroAula.findMany({
-        where: { criancaId: id },
-        select: {
-          id: true,
-          data: true,
-          nota: true,
-          observacao: true,
-          oficina: { select: { id: true, nome: true } },
-          professor: { select: { id: true, nome: true } },
+    const mes = currentMonthRange()
+    const ano = { de: new Date(Date.UTC(hoje.getUTCFullYear(), 0, 1)), ate: hoje }
+    // Estrelas de aulas não canceladas. Presenças sem estrelas não entram na média.
+    const mediaEstrelas = (intervalo: DateRange) =>
+      prisma.presenca.aggregate({
+        where: {
+          criancaId: id,
+          comportamento: { not: null },
+          sessao: { status: { not: "CANCELADA" }, data: { gte: intervalo.de, lte: intervalo.ate } },
         },
-        orderBy: { data: "desc" },
-        take: 20,
+        _avg: { comportamento: true },
+        _count: { comportamento: true },
+      })
+
+    const [frequenciaPorOficina, registrosAula, medidas, alertasAbertos, chamadas, estrelasMes, estrelasAno] =
+      await Promise.all([
+        this.calcularFrequencia(periodo, "oficina", { criancaId: id }),
+        prisma.registroAula.findMany({
+          where: { criancaId: id },
+          select: {
+            id: true,
+            data: true,
+            nota: true,
+            observacao: true,
+            oficina: { select: { id: true, nome: true } },
+            professor: { select: { id: true, nome: true } },
+          },
+          orderBy: { data: "desc" },
+          take: 20,
+        }),
+        prisma.registroNutricional.findMany({
+          where: { criancaId: id },
+          select: { id: true, data: true, pesoKg: true, alturaM: true },
+          orderBy: { data: "desc" },
+          take: 5,
+        }),
+        prisma.alertaNutricional.findMany({
+          where: { criancaId: id, resolvido: false },
+          select: { id: true, descricao: true, createdAt: true },
+          orderBy: { createdAt: "desc" },
+        }),
+        // Últimas chamadas feitas (sem pendentes e sem aulas canceladas), mais recentes primeiro.
+        prisma.presenca.findMany({
+          where: { criancaId: id, status: { not: "PENDENTE" }, sessao: { status: { not: "CANCELADA" } } },
+          select: {
+            status: true,
+            comportamento: true,
+            justificativa: { select: { status: true } },
+            sessao: {
+              select: { id: true, data: true, horaInicio: true, oficina: { select: { id: true, nome: true } } },
+            },
+          },
+          orderBy: [{ sessao: { data: "desc" } }, { sessao: { horaInicio: "desc" } }],
+          take: 10,
+        }),
+        mediaEstrelas(mes),
+        mediaEstrelas(ano),
+      ])
+
+    const totais = frequenciaPorOficina.reduce(
+      (acc, linha) => ({
+        presentes: acc.presentes + linha.presentes,
+        faltas: acc.faltas + linha.faltas,
+        faltasJustificadas: acc.faltasJustificadas + linha.faltasJustificadas,
+        pendentes: acc.pendentes + linha.pendentes,
       }),
-      prisma.registroNutricional.findMany({
-        where: { criancaId: id },
-        select: { id: true, data: true, pesoKg: true, alturaM: true },
-        orderBy: { data: "desc" },
-        take: 5,
-      }),
-      prisma.alertaNutricional.findMany({
-        where: { criancaId: id, resolvido: false },
-        select: { id: true, descricao: true, createdAt: true },
-        orderBy: { createdAt: "desc" },
-      }),
-    ])
+      { presentes: 0, faltas: 0, faltasJustificadas: 0, pendentes: 0 },
+    )
+    const taxaTotal = taxa(totais.presentes, totais.faltas)
+    const media = (resultado: Awaited<ReturnType<typeof mediaEstrelas>>) => ({
+      media: resultado._avg.comportamento === null ? null : Math.round(resultado._avg.comportamento * 10) / 10,
+      avaliacoes: resultado._count.comportamento,
+    })
 
     return {
       crianca,
       periodo: { de: toDateString(periodo.de), ate: toDateString(periodo.ate) },
-      frequenciaPorOficina,
+      // Alerta abaixo de 75% (LIMITE_FREQUENCIA_BAIXA). Sem chamada no período, não há alerta.
+      frequenciaPorOficina: frequenciaPorOficina.map((linha) => ({
+        ...linha,
+        frequenciaBaixa: frequenciaBaixa(linha.taxaPresenca),
+      })),
+      frequenciaTotal: { ...totais, taxaPresenca: taxaTotal, frequenciaBaixa: frequenciaBaixa(taxaTotal) },
+      ultimasChamadas: chamadas.map((chamada) => ({
+        sessaoId: chamada.sessao.id,
+        data: chamada.sessao.data,
+        horaInicio: chamada.sessao.horaInicio,
+        oficina: chamada.sessao.oficina,
+        status: chamada.status,
+        comportamento: chamada.comportamento,
+        faltaJustificada: chamada.status === "FALTOU" && chamada.justificativa?.status === "APROVADA",
+      })),
+      comportamento: { mes: media(estrelasMes), ano: media(estrelasAno) },
+      vulnerabilidade,
       registrosAula: registrosAula.map((registro) => ({
         ...registro,
         nota: registro.nota === null ? null : Number(registro.nota),
