@@ -3355,9 +3355,24 @@ components:
               description: Pontos obtidos sobre o máximo possível (5 critérios por aluno), em %. `null` sem alunos.
               type: [number, "null"]
               example: 35
+    MediaEstrelas:
+      type: object
+      required: [media, avaliacoes]
+      properties:
+        media: { type: [number, "null"], description: Média das estrelas (1 a 5). `null` sem avaliações. }
+        avaliacoes: { type: integer }
     HistoricoCrianca:
       type: object
-      required: [crianca, periodo, frequenciaPorOficina, registrosAula, nutricao]
+      required:
+        - crianca
+        - periodo
+        - frequenciaPorOficina
+        - frequenciaTotal
+        - ultimasChamadas
+        - comportamento
+        - vulnerabilidade
+        - registrosAula
+        - nutricao
       properties:
         crianca:
           type: object
@@ -3380,7 +3395,49 @@ components:
                   encerradaEm: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
                   oficina: { $ref: "#/components/schemas/Ref" }
         periodo: { $ref: "#/components/schemas/Periodo" }
-        frequenciaPorOficina: { type: array, items: { $ref: "#/components/schemas/LinhaFrequencia" } }
+        frequenciaPorOficina:
+          description: Frequência no período, por oficina. `frequenciaBaixa` indica taxa abaixo de 75%.
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/LinhaFrequencia"
+              - type: object
+                required: [frequenciaBaixa]
+                properties:
+                  frequenciaBaixa: { type: boolean }
+        frequenciaTotal:
+          description: Soma de todas as oficinas no período. Sem chamada, `taxaPresenca` é `null` e não há alerta.
+          type: object
+          required: [presentes, faltas, faltasJustificadas, pendentes, taxaPresenca, frequenciaBaixa]
+          properties:
+            presentes: { type: integer }
+            faltas: { type: integer }
+            faltasJustificadas: { type: integer }
+            pendentes: { type: integer }
+            taxaPresenca: { type: [number, "null"] }
+            frequenciaBaixa: { type: boolean }
+        ultimasChamadas:
+          description: As 10 chamadas mais recentes já feitas (sem pendentes e sem aulas canceladas).
+          type: array
+          items:
+            type: object
+            required: [sessaoId, data, horaInicio, oficina, status, comportamento, faltaJustificada]
+            properties:
+              sessaoId: { $ref: "#/components/schemas/Uuid" }
+              data: { $ref: "#/components/schemas/Data" }
+              horaInicio: { $ref: "#/components/schemas/Hora" }
+              oficina: { $ref: "#/components/schemas/Ref" }
+              status: { $ref: "#/components/schemas/StatusPresenca" }
+              comportamento: { type: [integer, "null"], minimum: 1, maximum: 5 }
+              faltaJustificada: { type: boolean, description: Falta com justificativa aprovada. }
+        comportamento:
+          description: Média das estrelas no mês atual e no ano atual.
+          type: object
+          required: [mes, ano]
+          properties:
+            mes: { $ref: "#/components/schemas/MediaEstrelas" }
+            ano: { $ref: "#/components/schemas/MediaEstrelas" }
+        vulnerabilidade: { $ref: "#/components/schemas/Vulnerabilidade" }
         registrosAula:
           type: array
           items:
