@@ -44,7 +44,6 @@ tipo(escopo opcional): descrição no imperativo, em minúsculas
 | `chore`    | Configuração, dependências e manutenção   |
 | `ci`       | Pipeline de integração contínua           |
 
-**Não inclua atribuição ou coautoria de ferramentas de IA** em commits, PRs, issues ou arquivos. Nada de `Co-Authored-By` de assistentes nem rodapés do tipo "gerado com".
 
 ## Migrações do banco
 
