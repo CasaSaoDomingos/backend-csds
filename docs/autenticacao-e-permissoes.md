@@ -2,21 +2,22 @@
 
 ## Login e token
 
-- `POST /auth/login` recebe `{ email, senha }` e devolve `{ user, token }`.
+- `POST /auth/login` recebe `{ email, senha }` e devolve `{ user, token, refreshToken, refreshTokenExpiraEm }`.
 - O e-mail é normalizado com `trim` e minúsculas.
 - Erros de credencial devolvem sempre a mesma mensagem, "E-mail ou senha inválidos." (401), para não revelar quais e-mails existem. Quando o e-mail não existe, o login compara a senha com um hash falso, para que o tempo de resposta também não revele isso.
 - Usuário desativado com a senha correta recebe 403.
 - O login aceita **10 tentativas a cada 15 minutos por IP**. Acima disso, responde 429.
 - As senhas têm de 8 a 72 caracteres e são guardadas com bcrypt de custo 12.
 
-O token é um JWT HS256 com:
+O token de acesso é um JWT HS256 com:
 
-| Claim | Valor                                        |
-| ----- | -------------------------------------------- |
-| `sub` | id do usuário                                |
-| `iss` | `backend-csds`                               |
-| `aud` | `frontend-csds`                              |
-| `exp` | conforme `JWT_EXPIRES_IN` (padrão de 1 hora) |
+| Claim | Valor                                            |
+| ----- | ------------------------------------------------ |
+| `sub` | id do usuário                                    |
+| `sid` | sessão (o login) a que o token pertence          |
+| `iss` | `backend-csds`                                   |
+| `aud` | `frontend-csds`                                  |
+| `exp` | conforme `JWT_EXPIRES_IN` (padrão de 15 minutos) |
 
 O cliente envia o token em todas as rotas protegidas:
 
@@ -24,7 +25,19 @@ O cliente envia o token em todas as rotas protegidas:
 Authorization: Bearer <token>
 ```
 
-O token **não carrega o perfil**. A cada requisição, `authenticateUser` busca o usuário no banco e recusa contas inexistentes ou desativadas com 401. Por isso, mudar o perfil ou desativar um usuário vale imediatamente. Ainda não existe renovação de token nem logout no servidor; isso está planejado em [backend-csds#8](https://github.com/CasaSaoDomingos/backend-csds/issues/8).
+O token **não carrega o perfil**. A cada requisição, `authenticateUser` busca o usuário no banco e recusa com 401 contas inexistentes ou desativadas e sessões encerradas. Por isso, mudar o perfil, desativar um usuário ou sair do sistema vale imediatamente.
+
+## Sessão e renovação
+
+Decisão registrada no [ADR 0008](adr/0008-sessoes-com-refresh-token.md).
+
+- O **refresh token** vale por `REFRESH_TOKEN_DIAS` (padrão de 30 dias). O banco guarda só o hash SHA-256.
+- `POST /auth/refresh` recebe `{ refreshToken }` e devolve um novo `{ token, refreshToken, refreshTokenExpiraEm }`. O refresh token enviado deixa de valer (**rotação**).
+- Reapresentar um refresh token já usado encerra todas as sessões **daquele login** e entra na auditoria como `TOKEN_REUTILIZADO`. Os outros logins do usuário continuam.
+- O frontend renova quando recebe 401 ou pouco antes de o token de acesso expirar, **uma renovação por vez**: duas renovações simultâneas com o mesmo token contam como reuso.
+- `POST /auth/logout` recebe `{ refreshToken }` e encerra a sessão: o refresh token e os tokens de acesso daquele login deixam de valer na hora. Responde 200 mesmo para um token desconhecido.
+- **Trocar a senha** ou **desativar o usuário** encerra todas as sessões dele.
+- Renovação e logout aceitam **30 pedidos a cada 15 minutos por IP**. Acima disso, respondem 429.
 
 ## Perfis
 
@@ -45,63 +58,64 @@ Legenda:
 - **próprio**: o próprio usuário;
 - **(†)**: o service aplica uma restrição adicional, descrita abaixo da tabela.
 
-| Método            | Rota                                                     | Acesso               |
-| ----------------- | -------------------------------------------------------- | -------------------- |
-| POST              | `/auth/login`                                            | público              |
-| GET               | `/auth/me`                                               | todos                |
-| GET, POST         | `/usuarios`                                              | ADMIN                |
-| GET               | `/usuarios/professores`                                  | Coord.               |
-| GET, PUT          | `/usuarios/:id`                                          | ADMIN ou próprio (†) |
-| DELETE            | `/usuarios/:id`                                          | ADMIN (desativa) (†) |
-| GET               | `/turmas`, `/turmas/:id`                                 | todos                |
-| POST, PUT, DELETE | `/turmas`, `/turmas/:id`                                 | Coord.               |
-| GET               | `/oficinas`, `/oficinas/:id`                             | todos                |
-| POST, PUT, DELETE | `/oficinas`, `/oficinas/:id`                             | Coord.               |
-| GET               | `/responsaveis`, `/responsaveis/:id`                     | todos                |
-| POST, PUT, DELETE | `/responsaveis`, `/responsaveis/:id`                     | Coord.               |
-| GET               | `/criancas`, `/criancas/:id`                             | todos (†)            |
-| POST, PUT, DELETE | `/criancas`, `/criancas/:id`                             | Coord.               |
-| GET, POST         | `/criancas/:id/historico`                                | todos                |
-| GET               | `/criancas/:id/transferencias`                           | todos                |
-| POST              | `/criancas/:id/transferencias`                           | Coord.               |
-| POST              | `/criancas/:id/responsaveis`                             | Coord.               |
-| PUT, DELETE       | `/criancas/:id/responsaveis/:responsavelId`              | Coord.               |
-| GET               | `/matriculas`, `/matriculas/:id`                         | todos                |
-| POST, PUT         | `/matriculas`, `/matriculas/:id`                         | Coord.               |
-| GET               | `/horarios`, `/horarios/:id`                             | todos                |
-| POST, PUT, DELETE | `/horarios`, `/horarios/:id`                             | Coord.               |
-| PUT               | `/horarios/:id/professores`                              | Coord.               |
-| GET               | `/dias-nao-letivos`                                      | todos                |
-| POST, DELETE      | `/dias-nao-letivos`, `/dias-nao-letivos/:id`             | Coord.               |
-| GET               | `/sessoes`                                               | todos (†)            |
-| GET               | `/sessoes/:id`                                           | todos (†)            |
-| POST              | `/sessoes`, `/sessoes/gerar`                             | Coord.               |
-| PUT, DELETE       | `/sessoes/:id`                                           | Coord.               |
-| POST              | `/sessoes/:id/remarcacao`, `/sessoes/:id/cancelamento`   | Coord.               |
-| PUT               | `/sessoes/:id/professores`                               | Coord.               |
-| POST              | `/sessoes/:id/chamada`                                   | todos (†)            |
-| GET, PUT          | `/sessoes/:id/presencas`                                 | todos (†)            |
-| POST              | `/presencas/:presencaId/justificativa`                   | todos (†)            |
-| GET               | `/justificativas`                                        | Coord.               |
-| PUT               | `/justificativas/:id/avaliacao`                          | Coord.               |
-| GET, POST         | `/registros-aula`                                        | todos (†)            |
-| GET, PUT, DELETE  | `/registros-aula/:id`                                    | todos (†)            |
-| GET, POST         | `/relatorios-comportamento`                              | todos (†)            |
-| GET               | `/relatorios-comportamento/:id`                          | todos (†)            |
-| POST              | `/relatorios-comportamento/:id/leitura`                  | Coord.               |
-| POST              | `/relatorios-comportamento/:id/contato`                  | Coord.               |
-| GET, POST         | `/nutricao/registros`                                    | Coord.               |
-| DELETE            | `/nutricao/registros/:id`                                | Coord.               |
-| GET, POST         | `/nutricao/alertas`                                      | Coord.               |
-| PUT               | `/nutricao/alertas/:id/resolucao`                        | Coord.               |
-| GET               | `/relatorios/dashboard`                                  | todos (†)            |
-| GET               | `/relatorios/analise-social`                             | Coord.               |
-| GET               | `/relatorios/frequencia`                                 | Coord.               |
-| GET               | `/relatorios/criancas/:id`                               | Coord.               |
-| GET               | `/dominios`                                              | todos                |
-| POST, PUT         | `/dominios/escolaridades`, `/dominios/escolaridades/:id` | Coord.               |
-| POST, PUT         | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord.               |
-| GET               | `/auditoria`                                             | ADMIN                |
+| Método            | Rota                                                     | Acesso                  |
+| ----------------- | -------------------------------------------------------- | ----------------------- |
+| POST              | `/auth/login`                                            | público                 |
+| POST              | `/auth/refresh`, `/auth/logout`                          | público (refresh token) |
+| GET               | `/auth/me`                                               | todos                   |
+| GET, POST         | `/usuarios`                                              | ADMIN                   |
+| GET               | `/usuarios/professores`                                  | Coord.                  |
+| GET, PUT          | `/usuarios/:id`                                          | ADMIN ou próprio (†)    |
+| DELETE            | `/usuarios/:id`                                          | ADMIN (desativa) (†)    |
+| GET               | `/turmas`, `/turmas/:id`                                 | todos                   |
+| POST, PUT, DELETE | `/turmas`, `/turmas/:id`                                 | Coord.                  |
+| GET               | `/oficinas`, `/oficinas/:id`                             | todos                   |
+| POST, PUT, DELETE | `/oficinas`, `/oficinas/:id`                             | Coord.                  |
+| GET               | `/responsaveis`, `/responsaveis/:id`                     | todos                   |
+| POST, PUT, DELETE | `/responsaveis`, `/responsaveis/:id`                     | Coord.                  |
+| GET               | `/criancas`, `/criancas/:id`                             | todos (†)               |
+| POST, PUT, DELETE | `/criancas`, `/criancas/:id`                             | Coord.                  |
+| GET, POST         | `/criancas/:id/historico`                                | todos                   |
+| GET               | `/criancas/:id/transferencias`                           | todos                   |
+| POST              | `/criancas/:id/transferencias`                           | Coord.                  |
+| POST              | `/criancas/:id/responsaveis`                             | Coord.                  |
+| PUT, DELETE       | `/criancas/:id/responsaveis/:responsavelId`              | Coord.                  |
+| GET               | `/matriculas`, `/matriculas/:id`                         | todos                   |
+| POST, PUT         | `/matriculas`, `/matriculas/:id`                         | Coord.                  |
+| GET               | `/horarios`, `/horarios/:id`                             | todos                   |
+| POST, PUT, DELETE | `/horarios`, `/horarios/:id`                             | Coord.                  |
+| PUT               | `/horarios/:id/professores`                              | Coord.                  |
+| GET               | `/dias-nao-letivos`                                      | todos                   |
+| POST, DELETE      | `/dias-nao-letivos`, `/dias-nao-letivos/:id`             | Coord.                  |
+| GET               | `/sessoes`                                               | todos (†)               |
+| GET               | `/sessoes/:id`                                           | todos (†)               |
+| POST              | `/sessoes`, `/sessoes/gerar`                             | Coord.                  |
+| PUT, DELETE       | `/sessoes/:id`                                           | Coord.                  |
+| POST              | `/sessoes/:id/remarcacao`, `/sessoes/:id/cancelamento`   | Coord.                  |
+| PUT               | `/sessoes/:id/professores`                               | Coord.                  |
+| POST              | `/sessoes/:id/chamada`                                   | todos (†)               |
+| GET, PUT          | `/sessoes/:id/presencas`                                 | todos (†)               |
+| POST              | `/presencas/:presencaId/justificativa`                   | todos (†)               |
+| GET               | `/justificativas`                                        | Coord.                  |
+| PUT               | `/justificativas/:id/avaliacao`                          | Coord.                  |
+| GET, POST         | `/registros-aula`                                        | todos (†)               |
+| GET, PUT, DELETE  | `/registros-aula/:id`                                    | todos (†)               |
+| GET, POST         | `/relatorios-comportamento`                              | todos (†)               |
+| GET               | `/relatorios-comportamento/:id`                          | todos (†)               |
+| POST              | `/relatorios-comportamento/:id/leitura`                  | Coord.                  |
+| POST              | `/relatorios-comportamento/:id/contato`                  | Coord.                  |
+| GET, POST         | `/nutricao/registros`                                    | Coord.                  |
+| DELETE            | `/nutricao/registros/:id`                                | Coord.                  |
+| GET, POST         | `/nutricao/alertas`                                      | Coord.                  |
+| PUT               | `/nutricao/alertas/:id/resolucao`                        | Coord.                  |
+| GET               | `/relatorios/dashboard`                                  | todos (†)               |
+| GET               | `/relatorios/analise-social`                             | Coord.                  |
+| GET               | `/relatorios/frequencia`                                 | Coord.                  |
+| GET               | `/relatorios/criancas/:id`                               | Coord.                  |
+| GET               | `/dominios`                                              | todos                   |
+| POST, PUT         | `/dominios/escolaridades`, `/dominios/escolaridades/:id` | Coord.                  |
+| POST, PUT         | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord.                  |
+| GET               | `/auditoria`                                             | ADMIN                   |
 
 ### Restrições adicionais (†)
 

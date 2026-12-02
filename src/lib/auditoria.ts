@@ -25,6 +25,8 @@ export const ACOES_AUDITORIA = [
   "REGISTRAR_CONTATO",
   "LOGIN",
   "LOGIN_FALHOU",
+  "LOGOUT",
+  "TOKEN_REUTILIZADO",
 ] as const
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number]
 

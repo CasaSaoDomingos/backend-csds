@@ -13,13 +13,14 @@ Na primeira implantação, rode também `npm run db:seed` para criar os domínio
 
 ## Variáveis em produção
 
-| Variável         | Orientação                                                                                                     |
-| ---------------- | -------------------------------------------------------------------------------------------------------------- |
-| `DATABASE_URL`   | Banco exclusivo de produção, com SSL quando o provedor oferecer                                                |
-| `JWT_SECRET`     | Valor aleatório exclusivo deste ambiente, com 48 bytes ou mais. Trocar o segredo desconecta todos os usuários. |
-| `CORS_ORIGIN`    | Somente o domínio do frontend, por exemplo `https://app.exemplo.org`                                           |
-| `JWT_EXPIRES_IN` | Mantenha curto, como o padrão de 1 hora                                                                        |
-| `NODE_ENV`       | `production`                                                                                                   |
+| Variável             | Orientação                                                                                                     |
+| -------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`       | Banco exclusivo de produção, com SSL quando o provedor oferecer                                                |
+| `JWT_SECRET`         | Valor aleatório exclusivo deste ambiente, com 48 bytes ou mais. Trocar o segredo desconecta todos os usuários. |
+| `CORS_ORIGIN`        | Somente o domínio do frontend, por exemplo `https://app.exemplo.org`                                           |
+| `JWT_EXPIRES_IN`     | Mantenha curto, como o padrão de 15 minutos. A sessão continua pelo refresh token.                             |
+| `REFRESH_TOKEN_DIAS` | Quantos dias sem usar o sistema até ser preciso entrar de novo. Padrão: 30.                                    |
+| `NODE_ENV`           | `production`                                                                                                   |
 
 O [`.env.example`](../.env.example) lista todas as variáveis, e a [configuração](configuracao.md) detalha cada uma.
 

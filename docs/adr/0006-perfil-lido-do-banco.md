@@ -1,6 +1,6 @@
 # 0006. Perfil lido do banco a cada requisição
 
-- Status: Aceita
+- Status: Aceita, complementada pelo [ADR 0008](0008-sessoes-com-refresh-token.md)
 - Data: 2026-10-18
 
 ## Contexto

@@ -34,11 +34,9 @@ Já existentes no backend e fora do protótipo:
 
 Itens do protótipo, ou definidos depois dele, que ainda não estão no backend:
 
-| Funcionalidade                                    | Issue                                                                        |
-| ------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Sessão persistente                                | [backend-csds#8](https://github.com/CasaSaoDomingos/backend-csds/issues/8)   |
-| Frequência média e índice médio na análise social | [backend-csds#9](https://github.com/CasaSaoDomingos/backend-csds/issues/9)   |
-| Ranking de comportamento por turma                | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
-| Dados de demonstração                             | [backend-csds#14](https://github.com/CasaSaoDomingos/backend-csds/issues/14) |
+| Funcionalidade                     | Issue                                                                        |
+| ---------------------------------- | ---------------------------------------------------------------------------- |
+| Ranking de comportamento por turma | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
+| Dados de demonstração              | [backend-csds#14](https://github.com/CasaSaoDomingos/backend-csds/issues/14) |
 
 O acompanhamento completo está no épico [backend-csds#15](https://github.com/CasaSaoDomingos/backend-csds/issues/15).

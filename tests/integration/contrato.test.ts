@@ -58,12 +58,24 @@ beforeAll(async () => {
 
 describe("contrato OpenAPI: todas as rotas", () => {
   it("autenticação e usuários", async () => {
-    await chamar("POST", "/auth/login", {
+    const entrada = await chamar("POST", "/auth/login", {
       auth: null,
       body: { email: coordenador.usuario.email, senha: SENHA_PADRAO },
       status: 200,
     })
     await chamar("POST", "/auth/login", { auth: null, body: { email: "x@y.org", senha: "errada" }, status: 401 })
+    const renovada = await chamar("POST", "/auth/refresh", {
+      auth: null,
+      body: { refreshToken: entrada.body.refreshToken },
+      status: 200,
+    })
+    await chamar("POST", "/auth/refresh", { auth: null, body: { refreshToken: "invalido" }, status: 401 })
+    await chamar("POST", "/auth/refresh", { auth: null, body: {}, status: 400 })
+    await chamar("POST", "/auth/logout", {
+      auth: null,
+      body: { refreshToken: renovada.body.refreshToken },
+      status: 200,
+    })
     await chamar("GET", "/auth/me", { status: 200 })
     await chamar("GET", "/auth/me", { auth: null, status: 401 })
 

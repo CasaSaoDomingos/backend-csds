@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto"
 import bcrypt from "bcrypt"
 import { Prisma } from "@prisma/client"
 import { prisma } from "../../src/lib/prisma"
-import { signToken } from "../../src/lib/jwt"
+import { emitirCredenciais } from "../../src/lib/sessao"
 import { Role } from "../../src/middlewares/auth.middleware"
 
 // Custo baixo só nos testes: o login compara o hash com qualquer custo.
@@ -20,8 +20,9 @@ export const criarUsuario = async (role: Role = "COORDENADOR", dados: Partial<Pr
       ...dados,
     },
   })
-  const token = signToken(usuario.id)
-  return { usuario, token, auth: `Bearer ${token}` }
+  // Token ligado a uma sessão real, como no login.
+  const { token, refreshToken } = await emitirCredenciais(prisma, usuario.id)
+  return { usuario, token, refreshToken, auth: `Bearer ${token}` }
 }
 
 export const criarTurma = (nome = `Turma ${randomUUID().slice(0, 8)}`) => prisma.turma.create({ data: { nome } })

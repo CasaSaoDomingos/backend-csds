@@ -5,7 +5,8 @@ info:
   description: |
     API do sistema de gestão da Casa São Domingos Sávio.
 
-    - Autenticação: `Authorization: Bearer <token>`, obtido em `POST /auth/login`.
+    - Autenticação: `Authorization: Bearer <token>`, obtido em `POST /auth/login`. O token de acesso é curto
+      (padrão de 15 minutos). Para continuar conectado, troque o `refreshToken` em `POST /auth/refresh`.
     - Perfis: `ADMIN`, `COORDENADOR` e `PROFESSOR`. O campo `x-perfis` de cada operação indica quem pode usá-la.
       "Coord." nos textos significa `COORDENADOR` e `ADMIN`.
     - Erros: sempre `{ "status": "error", "message": "..." }`.
@@ -81,12 +82,13 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [message, user, token]
-                properties:
-                  message: { type: string }
-                  user: { $ref: "#/components/schemas/UsuarioLogin" }
-                  token: { type: string }
+                allOf:
+                  - type: object
+                    required: [message, user]
+                    properties:
+                      message: { type: string }
+                      user: { $ref: "#/components/schemas/UsuarioLogin" }
+                  - $ref: "#/components/schemas/Credenciais"
         "400": { $ref: "#/components/responses/ErroValidacao" }
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "403":
@@ -94,6 +96,72 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erro" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+  /auth/refresh:
+    post:
+      tags: [Autenticação]
+      operationId: renovarSessao
+      summary: Renovar a sessão
+      description: |
+        Troca o refresh token por um novo par (rotação): o token enviado deixa de valer. Reenviar um token já
+        usado encerra todas as sessões daquele login. O frontend não deve renovar duas vezes em paralelo.
+        Limite de 30 pedidos a cada 15 minutos por IP, junto com o logout.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "200":
+          description: Sessão renovada.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    required: [message]
+                    properties:
+                      message: { type: string }
+                  - $ref: "#/components/schemas/Credenciais"
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+  /auth/logout:
+    post:
+      tags: [Autenticação]
+      operationId: sair
+      summary: Sair do sistema
+      description: |
+        Encerra a sessão do refresh token: ele e os tokens de acesso daquele login deixam de valer na hora.
+        Responde 200 mesmo para um token desconhecido ou já encerrado.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
         "429":
           description: Muitas tentativas.
           content:
@@ -2534,6 +2602,8 @@ components:
           REGISTRAR_CONTATO,
           LOGIN,
           LOGIN_FALHOU,
+          LOGOUT,
+          TOKEN_REUTILIZADO,
         ]
     EntidadeAuditoria:
       type: string
@@ -2631,6 +2701,13 @@ components:
         nome: { type: string }
         email: { type: string, format: email }
         telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
+    Credenciais:
+      type: object
+      required: [token, refreshToken, refreshTokenExpiraEm]
+      properties:
+        token: { type: string, description: "Token de acesso (JWT), válido por JWT_EXPIRES_IN (padrão de 15 minutos)." }
+        refreshToken: { type: string, description: Usado uma única vez em `POST /auth/refresh`. }
+        refreshTokenExpiraEm: { $ref: "#/components/schemas/DataHora" }
     UsuarioLogin:
       description: Usuário devolvido no login (sem o hash da senha).
       type: object

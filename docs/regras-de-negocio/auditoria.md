@@ -17,20 +17,20 @@ Toda ação que altera dados, além dos logins, gera uma linha imutável na tabe
 
 ## O que é registrado
 
-| Entidade                                     | Ações                                                                                                |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `usuario`                                    | `CRIAR`, `EDITAR` (com os campos), `DESATIVAR`, `LOGIN`, `LOGIN_FALHOU`                              |
-| `crianca`                                    | `CRIAR`, `EDITAR` (com os campos), `DESATIVAR`, `TRANSFERIR`                                         |
-| `vinculo_responsavel`                        | `VINCULAR`, `EDITAR`, `DESVINCULAR` (o `entidadeId` é o da criança)                                  |
-| `responsavel`, `turma`, `oficina`            | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`                                                          |
-| `escolaridade`, `tipo_moradia`               | `CRIAR`, `EDITAR`                                                                                    |
-| `matricula`                                  | `CRIAR`, `EDITAR` (mudança de status e rematrícula)                                                  |
-| `horario`, `dia_nao_letivo`                  | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`, com o número de sessões removidas                       |
-| `sessao`                                     | `CRIAR`, `GERAR`, `EDITAR`, `REMARCAR`, `CANCELAR`, `EXCLUIR`, `ABRIR_CHAMADA`, `REGISTRAR_PRESENCA` |
-| `justificativa`                              | `CRIAR`, `EDITAR`, `AVALIAR`                                                                         |
-| `registro_aula`, `historico`                 | `CRIAR`, `EDITAR`, `EXCLUIR`                                                                         |
-| `relatorio_comportamento`                    | `CRIAR`, `REGISTRAR_LEITURA`, `REGISTRAR_CONTATO`                                                    |
-| `registro_nutricional`, `alerta_nutricional` | `CRIAR`, `EXCLUIR`, `EDITAR` (alerta resolvido)                                                      |
+| Entidade                                     | Ações                                                                                                  |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `usuario`                                    | `CRIAR`, `EDITAR` (com os campos), `DESATIVAR`, `LOGIN`, `LOGIN_FALHOU`, `LOGOUT`, `TOKEN_REUTILIZADO` |
+| `crianca`                                    | `CRIAR`, `EDITAR` (com os campos), `DESATIVAR`, `TRANSFERIR`                                           |
+| `vinculo_responsavel`                        | `VINCULAR`, `EDITAR`, `DESVINCULAR` (o `entidadeId` é o da criança)                                    |
+| `responsavel`, `turma`, `oficina`            | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`                                                            |
+| `escolaridade`, `tipo_moradia`               | `CRIAR`, `EDITAR`                                                                                      |
+| `matricula`                                  | `CRIAR`, `EDITAR` (mudança de status e rematrícula)                                                    |
+| `horario`, `dia_nao_letivo`                  | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`, com o número de sessões removidas                         |
+| `sessao`                                     | `CRIAR`, `GERAR`, `EDITAR`, `REMARCAR`, `CANCELAR`, `EXCLUIR`, `ABRIR_CHAMADA`, `REGISTRAR_PRESENCA`   |
+| `justificativa`                              | `CRIAR`, `EDITAR`, `AVALIAR`                                                                           |
+| `registro_aula`, `historico`                 | `CRIAR`, `EDITAR`, `EXCLUIR`                                                                           |
+| `relatorio_comportamento`                    | `CRIAR`, `REGISTRAR_LEITURA`, `REGISTRAR_CONTATO`                                                      |
+| `registro_nutricional`, `alerta_nutricional` | `CRIAR`, `EXCLUIR`, `EDITAR` (alerta resolvido)                                                        |
 
 Em `REGISTRAR_PRESENCA`, `alteracoes` traz cada criança marcada, com o status anterior e o novo.
 
