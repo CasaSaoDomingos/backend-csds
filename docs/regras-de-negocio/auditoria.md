@@ -1,0 +1,40 @@
+# Auditoria
+
+Toda ação que altera dados, além dos logins, gera uma linha imutável na tabela `auditoria`: quem fez, o quê, em qual registro e quando. A decisão está no [ADR 0007](../adr/0007-auditoria-na-mesma-transacao.md).
+
+## Regras
+
+| Regra                                 | Implementação                                                                                                                                                            |
+| ------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Gravada junto com a operação          | `comAuditoria` e `registrarAuditoria` (`src/lib/auditoria.ts`) usam a mesma transação. Se a operação falha, nada é gravado; se a auditoria falha, a operação é desfeita. |
+| Autor automático                      | O usuário autenticado vem do contexto da requisição (`src/lib/contexto.ts`), preenchido por `authenticateUser`.                                                          |
+| Imutável                              | Não há rota de edição ou exclusão, e um gatilho no banco recusa `UPDATE` e `DELETE` na tabela.                                                                           |
+| Senhas nunca entram                   | Campos com `senha`, `hash`, `token` ou `secret` no nome são descartados. A troca de senha aparece só como "Senha alterada.".                                             |
+| Dados sensíveis sem valor             | CPF, RG, raça/cor, deficiência, saúde, restrições alimentares, peso e altura aparecem como `{ "sensivel": true }`.                                                       |
+| Textos livres sensíveis ficam de fora | Motivo de justificativa, texto do histórico e observação do registro de aula não são copiados: a auditoria registra só que a ação aconteceu.                             |
+| Login                                 | `LOGIN` no sucesso e `LOGIN_FALHOU` na falha (senha incorreta, conta desativada ou e-mail inexistente). O e-mail digitado não é guardado quando não pertence a ninguém.  |
+| Consulta                              | Só ADMIN, com filtros e paginação.                                                                                                                                       |
+
+## O que é registrado
+
+| Entidade                                     | Ações                                                                                                |
+| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `usuario`                                    | `CRIAR`, `EDITAR` (com os campos), `DESATIVAR`, `LOGIN`, `LOGIN_FALHOU`                              |
+| `crianca`                                    | `CRIAR`, `EDITAR` (com os campos), `DESATIVAR`, `TRANSFERIR`                                         |
+| `vinculo_responsavel`                        | `VINCULAR`, `EDITAR`, `DESVINCULAR` (o `entidadeId` é o da criança)                                  |
+| `responsavel`, `turma`, `oficina`            | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`                                                          |
+| `escolaridade`, `tipo_moradia`               | `CRIAR`, `EDITAR`                                                                                    |
+| `matricula`                                  | `CRIAR`, `EDITAR` (mudança de status e rematrícula)                                                  |
+| `horario`, `dia_nao_letivo`                  | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`, com o número de sessões removidas                       |
+| `sessao`                                     | `CRIAR`, `GERAR`, `EDITAR`, `REMARCAR`, `CANCELAR`, `EXCLUIR`, `ABRIR_CHAMADA`, `REGISTRAR_PRESENCA` |
+| `justificativa`                              | `CRIAR`, `EDITAR`, `AVALIAR`                                                                         |
+| `registro_aula`, `historico`                 | `CRIAR`, `EDITAR`, `EXCLUIR`                                                                         |
+| `registro_nutricional`, `alerta_nutricional` | `CRIAR`, `EXCLUIR`, `EDITAR` (alerta resolvido)                                                      |
+
+Em `REGISTRAR_PRESENCA`, `alteracoes` traz cada criança marcada, com o status anterior e o novo.
+
+## Rotas
+
+| Método | Rota         | Quem  | O que faz                                                                                                    |
+| ------ | ------------ | ----- | ------------------------------------------------------------------------------------------------------------ |
+| GET    | `/auditoria` | ADMIN | Lista paginada, mais recentes primeiro (filtros `usuarioId`, `entidade`, `entidadeId`, `acao`, `de` e `ate`) |

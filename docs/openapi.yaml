@@ -1,0 +1,3476 @@
+openapi: 3.1.0
+info:
+  title: API da Casa São Domingos Sávio
+  version: 1.0.0
+  description: |
+    API do sistema de gestão da Casa São Domingos Sávio.
+
+    - Autenticação: `Authorization: Bearer <token>`, obtido em `POST /auth/login`.
+    - Perfis: `ADMIN`, `COORDENADOR` e `PROFESSOR`. O campo `x-perfis` de cada operação indica quem pode usá-la.
+      "Coord." nos textos significa `COORDENADOR` e `ADMIN`.
+    - Erros: sempre `{ "status": "error", "message": "..." }`.
+    - Datas de calendário são enviadas como `AAAA-MM-DD` e devolvidas como ISO à meia-noite UTC.
+    - "Hoje" é calculado no fuso `America/Fortaleza`.
+
+    Regras de negócio detalhadas: `docs/regras-de-negocio/` no repositório.
+servers:
+  - url: http://localhost:3000
+    description: Desenvolvimento local
+security:
+  - bearerAuth: []
+tags:
+  - name: Autenticação
+    description: Login e perfil do usuário autenticado.
+  - name: Usuários
+    description: Contas da equipe. Cadastro exclusivo de administradores.
+  - name: Turmas
+    description: Turmas da instituição (hoje Manhã e Tarde).
+  - name: Oficinas
+    description: Catálogo de oficinas.
+  - name: Responsáveis
+    description: Responsáveis pelas crianças.
+  - name: Crianças
+    description: Ficha cadastral, histórico, transferências e vínculos com responsáveis.
+  - name: Matrículas
+    description: Matrícula das crianças nas oficinas.
+  - name: Horários
+    description: Modelo semanal usado para gerar as sessões.
+  - name: Dias não letivos
+    description: Feriados e recessos.
+  - name: Sessões
+    description: Aulas do calendário.
+  - name: Chamada
+    description: Lista de presença das sessões.
+  - name: Justificativas
+    description: Justificativas de falta e sua avaliação.
+  - name: Registros de aula
+    description: Notas e observações pedagógicas.
+  - name: Nutrição
+    description: Medições e alertas nutricionais.
+  - name: Relatórios
+    description: Painel inicial, análise social, frequência e acompanhamento individual.
+  - name: Domínios
+    description: Opções configuráveis da ficha cadastral.
+  - name: Auditoria
+    description: Registro imutável das ações do sistema, só para leitura do ADMIN.
+paths:
+  # ================================================================ Autenticação
+  /auth/login:
+    post:
+      tags: [Autenticação]
+      operationId: login
+      summary: Entrar no sistema
+      description: Limite de 10 tentativas a cada 15 minutos por IP. Credenciais erradas sempre devolvem a mesma mensagem.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, senha]
+              properties:
+                email: { type: string, format: email }
+                senha: { type: string }
+      responses:
+        "200":
+          description: Login realizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, user, token]
+                properties:
+                  message: { type: string }
+                  user: { $ref: "#/components/schemas/UsuarioLogin" }
+                  token: { type: string }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403":
+          description: Usuário desativado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+  /auth/me:
+    get:
+      tags: [Autenticação]
+      operationId: perfilAtual
+      summary: Perfil do usuário autenticado
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Perfil.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Perfil" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+
+  # ================================================================ Usuários
+  /usuarios:
+    get:
+      tags: [Usuários]
+      operationId: listarUsuarios
+      summary: Listar usuários
+      x-perfis: [ADMIN]
+      responses:
+        "200":
+          description: Usuários, dos mais recentes para os mais antigos.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Usuario" } }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    post:
+      tags: [Usuários]
+      operationId: criarUsuario
+      summary: Criar usuário
+      x-perfis: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, email, senha, confirmarSenha]
+              properties:
+                nome: { type: string, description: Nome e sobrenome. }
+                email: { type: string, format: email }
+                telefone: { type: [string, "null"], description: "Celular com DDD (10 ou 11 dígitos). Opcional." }
+                senha: { type: string, minLength: 8, maxLength: 72 }
+                confirmarSenha: { type: string }
+                role: { $ref: "#/components/schemas/Role", description: "Padrão: PROFESSOR." }
+      responses:
+        "201":
+          description: Usuário criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, usuario]
+                properties:
+                  message: { type: string }
+                  usuario: { $ref: "#/components/schemas/Usuario" }
+        "400":
+          description: Dados inválidos ou e-mail já cadastrado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+  /usuarios/professores:
+    get:
+      tags: [Usuários]
+      operationId: listarProfessores
+      summary: Listar professores ativos
+      description: |
+        Para os formulários da coordenação (ex.: escolher os professores de um horário),
+        sem expor a lista completa de usuários, que é exclusiva de ADMIN.
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Professores ativos, em ordem alfabética.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/ProfessorContato" } }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+  /usuarios/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Usuários]
+      operationId: obterUsuario
+      summary: Detalhe de um usuário
+      x-perfis: [ADMIN, próprio usuário]
+      responses:
+        "200":
+          description: Usuário.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Usuario" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Usuários]
+      operationId: atualizarUsuario
+      summary: Atualizar usuário
+      description: |
+        Quem não é ADMIN edita só os próprios dados e não muda `role` nem `ativo`.
+        Trocar a própria senha exige `senhaAtual`. Ninguém se desativa ou remove o próprio perfil de ADMIN.
+      x-perfis: [ADMIN, próprio usuário]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string }
+                email: { type: string, format: email }
+                telefone: { type: [string, "null"], description: "Celular com DDD. null ou vazio apaga." }
+                senha: { type: string, minLength: 8, maxLength: 72 }
+                confirmarSenha: { type: string }
+                senhaAtual: { type: string }
+                role: { $ref: "#/components/schemas/Role" }
+                ativo: { type: boolean }
+      responses:
+        "200":
+          description: Usuário atualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, usuario]
+                properties:
+                  message: { type: string }
+                  usuario: { $ref: "#/components/schemas/Usuario" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    delete:
+      tags: [Usuários]
+      operationId: desativarUsuario
+      summary: Desativar usuário
+      description: O usuário não é apagado. O acesso é cortado imediatamente.
+      x-perfis: [ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Turmas
+  /turmas:
+    get:
+      tags: [Turmas]
+      operationId: listarTurmas
+      summary: Listar turmas
+      x-perfis: [todos]
+      parameters:
+        - { name: ativa, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Turmas.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Turma" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Turmas]
+      operationId: criarTurma
+      summary: Criar turma
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              properties:
+                nome: { type: string }
+      responses:
+        "201":
+          description: Turma criada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, turma]
+                properties:
+                  message: { type: string }
+                  turma: { $ref: "#/components/schemas/Turma" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /turmas/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Turmas]
+      operationId: obterTurma
+      summary: Detalhe de uma turma
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Turma.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Turma" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Turmas]
+      operationId: atualizarTurma
+      summary: Atualizar turma
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string }
+                ativa: { type: boolean }
+      responses:
+        "200":
+          description: Turma atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, turma]
+                properties:
+                  message: { type: string }
+                  turma: { $ref: "#/components/schemas/Turma" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+    delete:
+      tags: [Turmas]
+      operationId: desativarTurma
+      summary: Desativar turma
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Oficinas
+  /oficinas:
+    get:
+      tags: [Oficinas]
+      operationId: listarOficinas
+      summary: Listar oficinas
+      x-perfis: [todos]
+      parameters:
+        - { name: ativa, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Oficinas, em ordem alfabética.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Oficina" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Oficinas]
+      operationId: criarOficina
+      summary: Criar oficina
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              properties:
+                nome: { type: string }
+                descricao: { type: [string, "null"] }
+                local: { type: [string, "null"], maxLength: 150, description: "Onde a oficina acontece." }
+      responses:
+        "201":
+          description: Oficina criada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, oficina]
+                properties:
+                  message: { type: string }
+                  oficina: { $ref: "#/components/schemas/Oficina" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /oficinas/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Oficinas]
+      operationId: obterOficina
+      summary: Detalhe de uma oficina
+      description: |
+        Inclui os professores (vindos dos horários recorrentes ativos e vigentes) e a
+        contagem de matrículas por status.
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Oficina com professores e matrículas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/OficinaDetalhe" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Oficinas]
+      operationId: atualizarOficina
+      summary: Atualizar oficina
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string }
+                descricao: { type: [string, "null"] }
+                local: { type: [string, "null"], maxLength: 150, description: "null ou vazio apaga." }
+                ativa: { type: boolean }
+      responses:
+        "200":
+          description: Oficina atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, oficina]
+                properties:
+                  message: { type: string }
+                  oficina: { $ref: "#/components/schemas/Oficina" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+    delete:
+      tags: [Oficinas]
+      operationId: desativarOficina
+      summary: Desativar oficina
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Responsáveis
+  /responsaveis:
+    get:
+      tags: [Responsáveis]
+      operationId: listarResponsaveis
+      summary: Listar responsáveis
+      x-perfis: [todos]
+      parameters:
+        - { name: q, in: query, description: Busca por nome., schema: { type: string } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de responsáveis.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Responsavel" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Responsáveis]
+      operationId: criarResponsavel
+      summary: Cadastrar responsável
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, celular]
+              properties:
+                nome: { type: string }
+                celular: { type: string, description: "10 ou 11 dígitos, com DDD." }
+                email: { type: [string, "null"], format: email }
+                endereco: { type: [string, "null"] }
+      responses:
+        "201":
+          description: Responsável cadastrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, responsavel]
+                properties:
+                  message: { type: string }
+                  responsavel: { $ref: "#/components/schemas/Responsavel" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+  /responsaveis/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Responsáveis]
+      operationId: obterResponsavel
+      summary: Detalhe de um responsável, com as crianças vinculadas
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Responsável.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ResponsavelDetalhe" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Responsáveis]
+      operationId: atualizarResponsavel
+      summary: Atualizar responsável
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string }
+                celular: { type: string }
+                email: { type: [string, "null"], format: email }
+                endereco: { type: [string, "null"] }
+      responses:
+        "200":
+          description: Responsável atualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, responsavel]
+                properties:
+                  message: { type: string }
+                  responsavel: { $ref: "#/components/schemas/Responsavel" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    delete:
+      tags: [Responsáveis]
+      operationId: excluirResponsavel
+      summary: Excluir responsável sem vínculos
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "400":
+          description: O responsável ainda está vinculado a crianças.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  # ================================================================ Crianças
+  /criancas:
+    get:
+      tags: [Crianças]
+      operationId: listarCriancas
+      summary: Listar crianças
+      description: |
+        Coordenação recebe `CriancaListaCoordenacao`. Professor recebe `CriancaListaBasica` e não pode usar
+        os filtros `bairro`, `recebeBolsaFamilia` e `possuiDeficiencia`, nem ordenar por `bairro` ou `dataIngresso` (403).
+      x-perfis: [todos]
+      parameters:
+        - {
+            name: q,
+            in: query,
+            description: "Nome ou nome social, sem diferenciar maiúsculas.",
+            schema: { type: string },
+          }
+        - {
+            name: ano,
+            in: query,
+            description: Alunos atendidos no ano.,
+            schema: { type: integer, minimum: 2000, maximum: 2100 },
+          }
+        - { name: serie, in: query, schema: { type: string } }
+        - { name: bairro, in: query, schema: { type: string } }
+        - { name: turmaId, in: query, schema: { type: string } }
+        - { name: semTurma, in: query, schema: { type: boolean } }
+        - { name: ativo, in: query, schema: { type: boolean } }
+        - { name: recebeBolsaFamilia, in: query, schema: { type: boolean } }
+        - { name: possuiDeficiencia, in: query, schema: { type: boolean } }
+        - name: ordenarPor
+          in: query
+          schema: { type: string, enum: [nome, idade, serie, bairro, dataIngresso, createdAt], default: nome }
+        - { name: direcao, in: query, schema: { type: string, enum: [asc, desc], default: asc } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de crianças.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      oneOf:
+                        - $ref: "#/components/schemas/CriancaListaCoordenacao"
+                        - $ref: "#/components/schemas/CriancaListaBasica"
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    post:
+      tags: [Crianças]
+      operationId: criarCrianca
+      summary: Cadastrar criança
+      description: |
+        Obrigatórios: `consentimentoLgpd: true`, `nome`, `dataNascimento`, `nomeMae`, `bairro` e `cidade`.
+        Registra automaticamente a entrada no histórico.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CriancaFicha" }
+      responses:
+        "201":
+          description: Criança cadastrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, crianca]
+                properties:
+                  message: { type: string }
+                  crianca: { $ref: "#/components/schemas/CriancaDetalheCoordenacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /criancas/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Crianças]
+      operationId: obterCrianca
+      summary: Ficha da criança
+      description: Ficha completa para a coordenação e reduzida para o professor.
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Ficha.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/CriancaDetalhe" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Crianças]
+      operationId: atualizarCrianca
+      summary: Editar a ficha
+      description: Edição parcial, com as mesmas validações do cadastro. A turma muda pela rota de transferência.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/CriancaFicha" }
+      responses:
+        "200":
+          description: Ficha atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, crianca]
+                properties:
+                  message: { type: string }
+                  crianca: { $ref: "#/components/schemas/CriancaDetalheCoordenacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+    delete:
+      tags: [Crianças]
+      operationId: desligarCrianca
+      summary: Desligar criança
+      description: Marca `ativo = false` e grava a data de desligamento. O registro e o histórico são preservados.
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /criancas/{id}/historico:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Crianças]
+      operationId: listarHistorico
+      summary: Linha do tempo da criança
+      description: Do evento mais recente para o mais antigo.
+      x-perfis: [todos]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página do histórico.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Historico" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    post:
+      tags: [Crianças]
+      operationId: registrarHistorico
+      summary: Registrar no histórico
+      description: O histórico é imutável. A criança e o autor são definidos pelo sistema.
+      x-perfis: [todos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tipo, descricao, dataEvento]
+              properties:
+                tipo: { type: string, minLength: 2, maxLength: 80 }
+                descricao: { type: string, minLength: 3, maxLength: 2000 }
+                dataEvento: { type: string, format: date, description: Não pode ser no futuro. }
+      responses:
+        "201":
+          description: Registro criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, registro]
+                properties:
+                  message: { type: string }
+                  registro: { $ref: "#/components/schemas/Historico" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /criancas/{id}/transferencias:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Crianças]
+      operationId: listarTransferencias
+      summary: Trocas de turma da criança
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Transferências, da mais recente para a mais antiga.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Transferencia" } }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    post:
+      tags: [Crianças]
+      operationId: transferirCrianca
+      summary: Transferir de turma
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [turmaId]
+              properties:
+                turmaId: { type: string }
+                motivo: { type: [string, "null"], maxLength: 500 }
+      responses:
+        "201":
+          description: Transferência registrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, transferencia]
+                properties:
+                  message: { type: string }
+                  transferencia: { $ref: "#/components/schemas/Transferencia" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /criancas/{id}/responsaveis:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Crianças]
+      operationId: vincularResponsavel
+      summary: Vincular responsável
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [responsavelId, parentesco]
+              properties:
+                responsavelId: { type: string }
+                parentesco: { $ref: "#/components/schemas/Parentesco" }
+                principal: { type: boolean }
+                contatoEmergencia: { type: boolean }
+                autorizadoBuscar: { type: boolean }
+      responses:
+        "201":
+          description: Vínculo criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, vinculo]
+                properties:
+                  message: { type: string }
+                  vinculo: { $ref: "#/components/schemas/Vinculo" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /criancas/{id}/responsaveis/{responsavelId}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+      - { name: responsavelId, in: path, required: true, schema: { type: string } }
+    put:
+      tags: [Crianças]
+      operationId: atualizarVinculo
+      summary: Alterar vínculo com responsável
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parentesco: { $ref: "#/components/schemas/Parentesco" }
+                principal: { type: boolean }
+                contatoEmergencia: { type: boolean }
+                autorizadoBuscar: { type: boolean }
+      responses:
+        "200":
+          description: Vínculo atualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, vinculo]
+                properties:
+                  message: { type: string }
+                  vinculo: { $ref: "#/components/schemas/Vinculo" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    delete:
+      tags: [Crianças]
+      operationId: removerVinculo
+      summary: Remover vínculo com responsável
+      description: Se o principal sair, o vínculo mais antigo que sobrar assume.
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Matrículas
+  /matriculas:
+    get:
+      tags: [Matrículas]
+      operationId: listarMatriculas
+      summary: Listar matrículas
+      x-perfis: [todos]
+      parameters:
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: oficinaId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusParticipacao" } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de matrículas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Matricula" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Matrículas]
+      operationId: criarMatricula
+      summary: Matricular criança em oficina
+      description: Se já houver uma matrícula encerrada, ela é reativada.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId, oficinaId]
+              properties:
+                criancaId: { type: string }
+                oficinaId: { type: string }
+      responses:
+        "201":
+          description: Matrícula realizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, matricula]
+                properties:
+                  message: { type: string }
+                  matricula: { $ref: "#/components/schemas/Matricula" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /matriculas/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Matrículas]
+      operationId: obterMatricula
+      summary: Detalhe de uma matrícula
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Matrícula.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Matricula" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Matrículas]
+      operationId: atualizarMatricula
+      summary: Alterar status da matrícula
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { $ref: "#/components/schemas/StatusParticipacao" }
+      responses:
+        "200":
+          description: Matrícula atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, matricula]
+                properties:
+                  message: { type: string }
+                  matricula: { $ref: "#/components/schemas/Matricula" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Horários
+  /horarios:
+    get:
+      tags: [Horários]
+      operationId: listarHorarios
+      summary: Listar horários recorrentes
+      x-perfis: [todos]
+      parameters:
+        - { name: turmaId, in: query, schema: { type: string } }
+        - { name: oficinaId, in: query, schema: { type: string } }
+        - { name: professorId, in: query, schema: { type: string } }
+        - { name: diaSemana, in: query, schema: { type: integer, minimum: 0, maximum: 6 } }
+        - { name: ativo, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Horários.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Horario" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Horários]
+      operationId: criarHorario
+      summary: Criar horário recorrente
+      description: Só professores ativos podem ser escalados. Horários sobrepostos de um professor geram 409.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oficinaId, turmaId, diaSemana, horaInicio, horaFim]
+              properties:
+                oficinaId: { type: string }
+                turmaId: { type: string }
+                diaSemana: { type: integer, minimum: 0, maximum: 6 }
+                horaInicio: { $ref: "#/components/schemas/Hora" }
+                horaFim: { $ref: "#/components/schemas/Hora" }
+                vigenteDe: { type: string, format: date, description: "Padrão: hoje." }
+                vigenteAte: { type: [string, "null"], format: date }
+                professorIds: { type: array, items: { type: string } }
+      responses:
+        "201":
+          description: Horário criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, horario]
+                properties:
+                  message: { type: string }
+                  horario: { $ref: "#/components/schemas/Horario" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /horarios/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Horários]
+      operationId: obterHorario
+      summary: Detalhe de um horário
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Horário.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Horario" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Horários]
+      operationId: atualizarHorario
+      summary: Editar horário recorrente
+      description: |
+        Mudou só o horário: as sessões futuras agendadas são atualizadas. Mudou dia, oficina, turma, vigência
+        ou `ativo`: as sessões futuras agendadas sem chamada são removidas (`sessoesRemovidas`).
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                oficinaId: { type: string }
+                turmaId: { type: string }
+                diaSemana: { type: integer, minimum: 0, maximum: 6 }
+                horaInicio: { $ref: "#/components/schemas/Hora" }
+                horaFim: { $ref: "#/components/schemas/Hora" }
+                vigenteDe: { type: string, format: date }
+                vigenteAte: { type: [string, "null"], format: date }
+                ativo: { type: boolean }
+      responses:
+        "200":
+          description: Horário atualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, horario, sessoesRemovidas]
+                properties:
+                  message: { type: string }
+                  horario: { $ref: "#/components/schemas/Horario" }
+                  sessoesRemovidas: { type: integer }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+    delete:
+      tags: [Horários]
+      operationId: desativarHorario
+      summary: Desativar horário
+      description: Também remove as sessões futuras sem chamada.
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Horário desativado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, sessoesRemovidas]
+                properties:
+                  message: { type: string }
+                  sessoesRemovidas: { type: integer }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /horarios/{id}/professores:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Horários]
+      operationId: definirProfessoresHorario
+      summary: Substituir os professores do horário
+      description: Também atualiza as sessões futuras agendadas geradas por este horário.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [professorIds]
+              properties:
+                professorIds: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Professores atualizados.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, horario]
+                properties:
+                  message: { type: string }
+                  horario: { $ref: "#/components/schemas/Horario" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+
+  # ================================================================ Dias não letivos
+  /dias-nao-letivos:
+    get:
+      tags: [Dias não letivos]
+      operationId: listarDiasNaoLetivos
+      summary: Listar dias não letivos
+      x-perfis: [todos]
+      parameters:
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+        - { name: turmaId, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Dias não letivos.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/DiaNaoLetivo" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Dias não letivos]
+      operationId: criarDiaNaoLetivo
+      summary: Cadastrar dia não letivo
+      description: Sem `turmaId`, vale para todas as turmas. Remove as sessões futuras geradas desse dia sem chamada.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, descricao]
+              properties:
+                data: { type: string, format: date }
+                descricao: { type: string }
+                turmaId: { type: [string, "null"] }
+      responses:
+        "201":
+          description: Dia não letivo cadastrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, diaNaoLetivo, sessoesRemovidas]
+                properties:
+                  message: { type: string }
+                  diaNaoLetivo: { $ref: "#/components/schemas/DiaNaoLetivo" }
+                  sessoesRemovidas: { type: integer }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /dias-nao-letivos/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [Dias não letivos]
+      operationId: removerDiaNaoLetivo
+      summary: Remover dia não letivo
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  # ================================================================ Sessões
+  /sessoes:
+    get:
+      tags: [Sessões]
+      operationId: listarSessoes
+      summary: Calendário de sessões
+      description: Sem `de` e `ate`, traz o mês atual. O professor vê apenas as sessões em que está escalado.
+      x-perfis: [todos]
+      parameters:
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+        - { name: turmaId, in: query, schema: { type: string } }
+        - { name: oficinaId, in: query, schema: { type: string } }
+        - { name: professorId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusSessao" } }
+        - name: remarcadas
+          in: query
+          description: "`true`: só aulas remarcadas. `false`: só as que nunca foram remarcadas."
+          schema: { type: boolean }
+      responses:
+        "200":
+          description: Sessões do período.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/Sessao" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Sessões]
+      operationId: criarSessao
+      summary: Criar sessão avulsa
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oficinaId, turmaId, data, horaInicio, horaFim]
+              properties:
+                oficinaId: { type: string }
+                turmaId: { type: string }
+                data: { type: string, format: date }
+                horaInicio: { $ref: "#/components/schemas/Hora" }
+                horaFim: { $ref: "#/components/schemas/Hora" }
+                professorIds: { type: array, items: { type: string } }
+                observacao: { type: [string, "null"] }
+      responses:
+        "201":
+          description: Sessão criada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, sessao]
+                properties:
+                  message: { type: string }
+                  sessao: { $ref: "#/components/schemas/Sessao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /sessoes/gerar:
+    post:
+      tags: [Sessões]
+      operationId: gerarSessoes
+      summary: Gerar sessões a partir dos horários recorrentes
+      description: Idempotente. Pula dias não letivos. Período máximo de 366 dias.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [de, ate]
+              properties:
+                de: { type: string, format: date }
+                ate: { type: string, format: date }
+                turmaId: { type: [string, "null"] }
+                oficinaId: { type: [string, "null"] }
+                horarioIds: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Resultado da geração.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, criadas, jaExistentes]
+                properties:
+                  message: { type: string }
+                  criadas: { type: integer }
+                  jaExistentes: { type: integer }
+                  diasNaoLetivosNoPeriodo: { type: integer }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+  /sessoes/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Sessões]
+      operationId: obterSessao
+      summary: Detalhe de uma sessão
+      x-perfis: [professor escalado, COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Sessão.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Sessao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Sessões]
+      operationId: atualizarSessao
+      summary: Editar sessão
+      description: |
+        Altera turma, oficina e observação. Trocar turma ou oficina é bloqueado quando já há presença registrada.
+        Enviar `data`, `horaInicio`, `horaFim` ou `status` retorna 400: use a remarcação ou o cancelamento.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                observacao: { type: [string, "null"] }
+                oficinaId: { type: string }
+                turmaId: { type: string }
+      responses:
+        "200":
+          description: Sessão atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, sessao]
+                properties:
+                  message: { type: string }
+                  sessao: { $ref: "#/components/schemas/Sessao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+    delete:
+      tags: [Sessões]
+      operationId: removerSessao
+      summary: Apagar sessão
+      description: |
+        Apaga de vez uma sessão sem nenhuma presença. Se a lista de chamada já foi aberta, retorna 409:
+        use `POST /sessoes/{id}/cancelamento`.
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /sessoes/{id}/remarcacao:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Sessões]
+      operationId: remarcarSessao
+      summary: Remarcar aula
+      description: |
+        Muda a data e/ou o horário. A primeira remarcação guarda a data e o horário originais, que não mudam nas
+        seguintes. Retorna 409 se a aula está cancelada ou já tem chamada registrada, se a nova data é dia não
+        letivo, se o horário semanal já tem aula na nova data ou se algum professor está ocupado.
+        A lista de chamada ainda pendente é descartada e montada de novo para a nova data.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [data, horaInicio, horaFim, justificativa]
+              properties:
+                data: { type: string, format: date }
+                horaInicio: { $ref: "#/components/schemas/Hora" }
+                horaFim: { $ref: "#/components/schemas/Hora" }
+                justificativa:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                  description: Obrigatória. Aparece no calendário do professor.
+      responses:
+        "200":
+          description: Aula remarcada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, sessao]
+                properties:
+                  message: { type: string }
+                  sessao: { $ref: "#/components/schemas/Sessao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /sessoes/{id}/cancelamento:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Sessões]
+      operationId: cancelarSessao
+      summary: Cancelar aula
+      description: |
+        A aula continua no calendário com status CANCELADA e a justificativa. Retorna 409 se já está cancelada ou
+        tem chamada registrada.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [justificativa]
+              properties:
+                justificativa:
+                  type: string
+                  minLength: 10
+                  maxLength: 500
+                  description: Obrigatória. Aparece no calendário do professor.
+      responses:
+        "200":
+          description: Aula cancelada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, sessao]
+                properties:
+                  message: { type: string }
+                  sessao: { $ref: "#/components/schemas/Sessao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /sessoes/{id}/professores:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Sessões]
+      operationId: definirProfessoresSessao
+      summary: Trocar a equipe da sessão
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [professorIds]
+              properties:
+                professorIds: { type: array, items: { type: string } }
+      responses:
+        "200":
+          description: Equipe atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, sessao]
+                properties:
+                  message: { type: string }
+                  sessao: { $ref: "#/components/schemas/Sessao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+
+  # ================================================================ Chamada
+  /sessoes/{id}/chamada:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Chamada]
+      operationId: abrirChamada
+      summary: Abrir ou atualizar a lista de chamada
+      description: |
+        Inclui as crianças ativas da turma com matrícula ATIVA na oficina. Ninguém abre chamada antes do dia
+        da aula (fuso America/Fortaleza). Sessão cancelada não recebe chamada.
+      x-perfis: [professor escalado, COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Lista de chamada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chamada" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /sessoes/{id}/presencas:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Chamada]
+      operationId: obterPresencas
+      summary: Lista de chamada e resumo
+      x-perfis: [professor escalado, COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Lista de chamada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chamada" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Chamada]
+      operationId: registrarPresencas
+      summary: Marcar presenças e faltas
+      description: |
+        Até 300 crianças por envio. Aula futura ou cancelada não recebe presença (400).
+        `comportamento` são as estrelas (1 a 5), só para PRESENTE. Sem o campo, o presente mantém as estrelas
+        que já tinha; `null` apaga; mudar para FALTOU ou PENDENTE apaga.
+        A sessão vira REALIZADA quando não resta presença PENDENTE e todos os presentes têm estrelas.
+        Deixar de marcar falta apaga a justificativa.
+      x-perfis: [professor escalado, COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [presencas]
+              properties:
+                presencas:
+                  type: array
+                  minItems: 1
+                  maxItems: 300
+                  items:
+                    type: object
+                    required: [criancaId, status]
+                    properties:
+                      criancaId: { type: string }
+                      status: { $ref: "#/components/schemas/StatusPresenca" }
+                      comportamento:
+                        description: Estrelas de comportamento. Só para PRESENTE.
+                        type: [integer, "null"]
+                        minimum: 1
+                        maximum: 5
+      responses:
+        "200":
+          description: Lista atualizada.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Chamada" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /presencas/{presencaId}/justificativa:
+    parameters:
+      - { name: presencaId, in: path, required: true, schema: { type: string } }
+    post:
+      tags: [Justificativas]
+      operationId: justificarFalta
+      summary: Justificar uma falta
+      description: Só para presenças FALTOU. Depois de avaliada, só a coordenação altera.
+      x-perfis: [professor escalado, COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              properties:
+                motivo: { type: string }
+      responses:
+        "200":
+          description: Justificativa registrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, justificativa]
+                properties:
+                  message: { type: string }
+                  justificativa: { $ref: "#/components/schemas/Justificativa" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Justificativas
+  /justificativas:
+    get:
+      tags: [Justificativas]
+      operationId: listarJustificativas
+      summary: Fila de justificativas
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusJustificativa" } }
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: turmaId, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de justificativas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Justificativa" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+  /justificativas/{id}/avaliacao:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Justificativas]
+      operationId: avaliarJustificativa
+      summary: Aprovar ou rejeitar justificativa
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [APROVADA, REJEITADA] }
+      responses:
+        "200":
+          description: Justificativa avaliada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, justificativa]
+                properties:
+                  message: { type: string }
+                  justificativa: { $ref: "#/components/schemas/Justificativa" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Registros de aula
+  /registros-aula:
+    get:
+      tags: [Registros de aula]
+      operationId: listarRegistrosAula
+      summary: Listar registros de aula
+      description: O professor vê apenas os próprios registros.
+      x-perfis: [todos]
+      parameters:
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: oficinaId, in: query, schema: { type: string } }
+        - { name: sessaoId, in: query, schema: { type: string } }
+        - { name: professorId, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de registros.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/RegistroAula" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Registros de aula]
+      operationId: criarRegistroAula
+      summary: Registrar nota ou observação
+      description: |
+        Professor: informe `sessaoId`; a criança precisa estar na lista da sessão. Coordenação pode usar
+        `oficinaId` e `data` sem sessão. Um registro por criança por sessão.
+      x-perfis: [todos]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId]
+              properties:
+                criancaId: { type: string }
+                sessaoId: { type: string }
+                oficinaId: { type: string }
+                data: { type: string, format: date }
+                nota: { type: [number, "null"], minimum: 0, maximum: 10 }
+                observacao: { type: [string, "null"] }
+      responses:
+        "201":
+          description: Registro criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, registro]
+                properties:
+                  message: { type: string }
+                  registro: { $ref: "#/components/schemas/RegistroAula" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /registros-aula/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Registros de aula]
+      operationId: obterRegistroAula
+      summary: Detalhe de um registro
+      x-perfis: [autor, COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Registro.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RegistroAula" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    put:
+      tags: [Registros de aula]
+      operationId: atualizarRegistroAula
+      summary: Editar registro
+      x-perfis: [autor, COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nota: { type: [number, "null"], minimum: 0, maximum: 10 }
+                observacao: { type: [string, "null"] }
+      responses:
+        "200":
+          description: Registro atualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, registro]
+                properties:
+                  message: { type: string }
+                  registro: { $ref: "#/components/schemas/RegistroAula" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+    delete:
+      tags: [Registros de aula]
+      operationId: removerRegistroAula
+      summary: Remover registro
+      x-perfis: [autor, COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Nutrição
+  /nutricao/registros:
+    get:
+      tags: [Nutrição]
+      operationId: listarMedicoes
+      summary: Listar medições
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - { name: criancaId, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+        - { name: ordem, in: query, schema: { type: string, enum: [asc, desc], default: desc } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de medições, com IMC.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/RegistroNutricional" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    post:
+      tags: [Nutrição]
+      operationId: registrarMedicao
+      summary: Registrar medição
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId, pesoKg, alturaM]
+              properties:
+                criancaId: { type: string }
+                pesoKg: { type: number, minimum: 2, maximum: 200 }
+                alturaM: { type: number, minimum: 0.4, maximum: 2.5 }
+                data: { type: string, format: date, description: "Padrão: hoje. Não pode ser no futuro." }
+      responses:
+        "201":
+          description: Medição registrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, registro]
+                properties:
+                  message: { type: string }
+                  registro: { $ref: "#/components/schemas/RegistroNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /nutricao/registros/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    delete:
+      tags: [Nutrição]
+      operationId: removerMedicao
+      summary: Remover medição
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /nutricao/alertas:
+    get:
+      tags: [Nutrição]
+      operationId: listarAlertas
+      summary: Listar alertas nutricionais
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: resolvido, in: query, schema: { type: boolean } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de alertas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AlertaNutricional" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    post:
+      tags: [Nutrição]
+      operationId: criarAlerta
+      summary: Criar alerta nutricional
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId, descricao]
+              properties:
+                criancaId: { type: string }
+                descricao: { type: string, minLength: 3, maxLength: 1000 }
+      responses:
+        "201":
+          description: Alerta criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, alerta]
+                properties:
+                  message: { type: string }
+                  alerta: { $ref: "#/components/schemas/AlertaNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /nutricao/alertas/{id}/resolucao:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: resolverAlerta
+      summary: Marcar alerta como resolvido
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Alerta resolvido.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, alerta]
+                properties:
+                  message: { type: string }
+                  alerta: { $ref: "#/components/schemas/AlertaNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Relatórios
+  /relatorios/dashboard:
+    get:
+      tags: [Relatórios]
+      operationId: painelInicial
+      summary: Painel inicial conforme o perfil
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Painel.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/DashboardProfessor"
+                  - $ref: "#/components/schemas/DashboardCoordenacao"
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+  /relatorios/analise-social:
+    get:
+      tags: [Relatórios]
+      operationId: analiseSocial
+      summary: Dashboard de análise social
+      description: Calculado a cada requisição (`Cache-Control no-store`). O ano filtra os alunos atendidos no ano.
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - {
+            name: ano,
+            in: query,
+            description: "Padrão: ano atual.",
+            schema: { type: integer, minimum: 2000, maximum: 2100 },
+          }
+        - { name: serie, in: query, schema: { type: string } }
+        - { name: bairro, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Indicadores.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AnaliseSocial" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+  /relatorios/frequencia:
+    get:
+      tags: [Relatórios]
+      operationId: frequencia
+      summary: Frequência agrupada
+      description: Taxa = presentes ÷ (presentes + faltas). Pendentes e aulas canceladas não entram.
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+        - { name: agrupar, in: query, schema: { type: string, enum: [crianca, oficina, turma, mes], default: crianca } }
+        - { name: turmaId, in: query, schema: { type: string } }
+        - { name: oficinaId, in: query, schema: { type: string } }
+        - { name: criancaId, in: query, schema: { type: string } }
+      responses:
+        "200":
+          description: Frequência.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Frequencia" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+  /relatorios/criancas/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Relatórios]
+      operationId: acompanhamentoCrianca
+      summary: Acompanhamento individual da criança
+      description: "Padrão: últimos 12 meses."
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+      responses:
+        "200":
+          description: Acompanhamento.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/HistoricoCrianca" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  # ================================================================ Auditoria
+  /auditoria:
+    get:
+      tags: [Auditoria]
+      operationId: listarAuditoria
+      summary: Consultar a auditoria
+      description: |
+        Mais recentes primeiro. Os dias de `de` e `ate` seguem o fuso America/Fortaleza, e `ate` inclui o dia
+        inteiro. Não existem rotas para editar nem apagar a auditoria.
+      x-perfis: [ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - { name: usuarioId, in: query, schema: { type: string } }
+        - { name: entidade, in: query, schema: { $ref: "#/components/schemas/EntidadeAuditoria" } }
+        - { name: entidadeId, in: query, schema: { type: string } }
+        - { name: acao, in: query, schema: { $ref: "#/components/schemas/AcaoAuditoria" } }
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+      responses:
+        "200":
+          description: Página de registros.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/Auditoria" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+
+  # ================================================================ Domínios
+  /dominios:
+    get:
+      tags: [Domínios]
+      operationId: listarDominios
+      summary: Opções para formulários e filtros
+      x-perfis: [todos]
+      responses:
+        "200":
+          description: Domínios.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Dominios" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+  /dominios/escolaridades:
+    post:
+      tags: [Domínios]
+      operationId: criarEscolaridade
+      summary: Criar escolaridade
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome, ordem]
+              properties:
+                nome: { type: string, minLength: 2, maxLength: 60 }
+                ordem: { type: integer, minimum: 0, maximum: 1000 }
+                baixa: { type: boolean, default: false }
+      responses:
+        "201":
+          description: Escolaridade criada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, escolaridade]
+                properties:
+                  message: { type: string }
+                  escolaridade: { $ref: "#/components/schemas/Escolaridade" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /dominios/escolaridades/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Domínios]
+      operationId: atualizarEscolaridade
+      summary: Editar escolaridade
+      description: Mudar `baixa` altera o índice de vulnerabilidade de todos os alunos.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string, minLength: 2, maxLength: 60 }
+                ordem: { type: integer, minimum: 0, maximum: 1000 }
+                baixa: { type: boolean }
+      responses:
+        "200":
+          description: Escolaridade atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, escolaridade]
+                properties:
+                  message: { type: string }
+                  escolaridade: { $ref: "#/components/schemas/Escolaridade" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /dominios/tipos-moradia:
+    post:
+      tags: [Domínios]
+      operationId: criarTipoMoradia
+      summary: Criar tipo de moradia
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [nome]
+              properties:
+                nome: { type: string, minLength: 2, maxLength: 60 }
+                precaria: { type: boolean, default: false }
+      responses:
+        "201":
+          description: Tipo de moradia criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, tipoMoradia]
+                properties:
+                  message: { type: string }
+                  tipoMoradia: { $ref: "#/components/schemas/TipoMoradia" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /dominios/tipos-moradia/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Domínios]
+      operationId: atualizarTipoMoradia
+      summary: Editar tipo de moradia
+      description: Mudar `precaria` altera o índice de vulnerabilidade de todos os alunos.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                nome: { type: string, minLength: 2, maxLength: 60 }
+                precaria: { type: boolean }
+      responses:
+        "200":
+          description: Tipo de moradia atualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, tipoMoradia]
+                properties:
+                  message: { type: string }
+                  tipoMoradia: { $ref: "#/components/schemas/TipoMoradia" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token devolvido por `POST /auth/login`.
+
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      description: Identificador (UUID).
+      schema: { type: string }
+    Page:
+      name: page
+      in: query
+      description: Página, a partir de 1.
+      schema: { type: integer, minimum: 1, default: 1 }
+    Limit:
+      name: limit
+      in: query
+      description: Itens por página. Valores acima de 100 são reduzidos para 100.
+      schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+    De:
+      name: de
+      in: query
+      description: Início do período (AAAA-MM-DD).
+      schema: { type: string, format: date }
+    Ate:
+      name: ate
+      in: query
+      description: Fim do período (AAAA-MM-DD).
+      schema: { type: string, format: date }
+
+  responses:
+    ErroValidacao:
+      description: Dados inválidos.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    NaoAutenticado:
+      description: Sem token, token inválido ou expirado, ou usuário desativado.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    SemPermissao:
+      description: O perfil não tem permissão, ou o service aplicou uma restrição adicional.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    NaoEncontrado:
+      description: Registro não encontrado.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    Conflito:
+      description: Conflito com dados existentes (duplicidade, vínculo ou horário).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    Mensagem:
+      description: Operação concluída.
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Mensagem" }
+
+  schemas:
+    # ---------------------------------------------------------------- Básicos
+    Erro:
+      type: object
+      required: [status, message]
+      properties:
+        status: { type: string, const: error }
+        message: { type: string, description: "Mensagem em português, pronta para exibir." }
+    Mensagem:
+      type: object
+      required: [message]
+      properties:
+        message: { type: string }
+    Uuid:
+      type: string
+      description: Identificador (UUID).
+    DataHora:
+      type: string
+      format: date-time
+      description: Data e hora em ISO 8601 (UTC).
+    Data:
+      type: string
+      format: date-time
+      description: Data de calendário, devolvida como meia-noite UTC (ex. 2026-03-10T00:00:00.000Z).
+    Hora:
+      type: string
+      pattern: "^([01]\\d|2[0-3]):[0-5]\\d$"
+      description: Horário HH:MM (24 h).
+      example: "08:00"
+    Ref:
+      type: object
+      required: [id, nome]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+    RefOpcional:
+      oneOf:
+        - $ref: "#/components/schemas/Ref"
+        - type: "null"
+    Paginacao:
+      type: object
+      required: [page, limit, total, totalPages]
+      properties:
+        page: { type: integer }
+        limit: { type: integer }
+        total: { type: integer }
+        totalPages: { type: integer }
+
+    # ---------------------------------------------------------------- Enums
+    Role:
+      type: string
+      enum: [PROFESSOR, COORDENADOR, ADMIN]
+    StatusSessao:
+      type: string
+      enum: [AGENDADA, REALIZADA, CANCELADA]
+    StatusPresenca:
+      type: string
+      enum: [PENDENTE, PRESENTE, FALTOU]
+    StatusJustificativa:
+      type: string
+      enum: [PENDENTE, APROVADA, REJEITADA]
+    StatusParticipacao:
+      type: string
+      enum: [ATIVA, PAUSADA, ENCERRADA]
+    Parentesco:
+      type: string
+      enum: [MAE, PAI, AVO, AVOZINHA, TIO, TIA, RESPONSAVEL_LEGAL, OUTRO]
+    NivelVulnerabilidade:
+      type: string
+      enum: [BAIXA, MEDIA, ALTA]
+
+    AcaoAuditoria:
+      type: string
+      enum:
+        [
+          CRIAR,
+          EDITAR,
+          DESATIVAR,
+          EXCLUIR,
+          TRANSFERIR,
+          VINCULAR,
+          DESVINCULAR,
+          GERAR,
+          REMARCAR,
+          CANCELAR,
+          ABRIR_CHAMADA,
+          REGISTRAR_PRESENCA,
+          AVALIAR,
+          LOGIN,
+          LOGIN_FALHOU,
+        ]
+    EntidadeAuditoria:
+      type: string
+      enum:
+        [
+          usuario,
+          crianca,
+          responsavel,
+          vinculo_responsavel,
+          turma,
+          oficina,
+          matricula,
+          horario,
+          dia_nao_letivo,
+          sessao,
+          presenca,
+          justificativa,
+          registro_aula,
+          registro_nutricional,
+          alerta_nutricional,
+          historico,
+          escolaridade,
+          tipo_moradia,
+        ]
+
+    # ---------------------------------------------------------------- Auditoria
+    Auditoria:
+      type: object
+      required: [id, acao, entidade, entidadeId, descricao, alteracoes, createdAt, usuario]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        acao: { $ref: "#/components/schemas/AcaoAuditoria" }
+        entidade: { $ref: "#/components/schemas/EntidadeAuditoria" }
+        entidadeId: { type: [string, "null"] }
+        descricao: { type: [string, "null"] }
+        alteracoes:
+          description: |
+            Campos alterados. Cada campo traz `{ de, para }`, ou `{ sensivel: true }` para CPF, RG, raça/cor,
+            deficiência e saúde, sem valores. Senhas, hashes e tokens nunca aparecem.
+          oneOf:
+            - type: "null"
+            - type: object
+              additionalProperties:
+                oneOf:
+                  - type: object
+                    required: [de, para]
+                    properties:
+                      de: { type: [string, number, boolean, "null"] }
+                      para: { type: [string, number, boolean, "null"] }
+                    additionalProperties: false
+                  - type: object
+                    required: [sensivel]
+                    properties:
+                      sensivel: { const: true }
+                    additionalProperties: false
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        usuario:
+          description: Autor da ação. `null` em tentativas de login com e-mail inexistente.
+          $ref: "#/components/schemas/RefOpcional"
+
+    # ---------------------------------------------------------------- Usuários
+    Usuario:
+      type: object
+      required: [id, nome, email, telefone, role, ativo, ultimoLoginEm, criadoPor, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        email: { type: string, format: email }
+        telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
+        role: { $ref: "#/components/schemas/Role" }
+        ativo: { type: boolean }
+        ultimoLoginEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        criadoPor: { $ref: "#/components/schemas/RefOpcional" }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+    Perfil:
+      type: object
+      required: [id, nome, email, telefone, role, ativo, ultimoLoginEm, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        email: { type: string, format: email }
+        telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
+        role: { $ref: "#/components/schemas/Role" }
+        ativo: { type: boolean }
+        ultimoLoginEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+    ProfessorContato:
+      type: object
+      required: [id, nome, email, telefone]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        email: { type: string, format: email }
+        telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
+    UsuarioLogin:
+      description: Usuário devolvido no login (sem o hash da senha).
+      type: object
+      required: [id, nome, email, telefone, role, ativo, ultimoLoginEm, criadoPorId, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        email: { type: string, format: email }
+        telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
+        role: { $ref: "#/components/schemas/Role" }
+        ativo: { type: boolean }
+        ultimoLoginEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        criadoPorId: { type: [string, "null"] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+
+    # ---------------------------------------------------------------- Turmas e oficinas
+    Turma:
+      type: object
+      required: [id, nome, ativa, createdAt, updatedAt, _count]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        ativa: { type: boolean }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        _count:
+          type: object
+          required: [criancas]
+          properties:
+            criancas: { type: integer, description: Total de crianças vinculadas à turma. }
+    Oficina:
+      type: object
+      required: [id, nome, slug, descricao, local, ativa, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        slug: { type: string, example: judo-infantil }
+        descricao: { type: [string, "null"] }
+        local: { type: [string, "null"], example: Quadra }
+        ativa: { type: boolean }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+    OficinaDetalhe:
+      allOf:
+        - $ref: "#/components/schemas/Oficina"
+        - type: object
+          required: [professores, matriculas]
+          properties:
+            professores:
+              description: Professores ativos com horário recorrente ativo e vigente na oficina.
+              type: array
+              items: { $ref: "#/components/schemas/Ref" }
+            matriculas:
+              description: Total de matrículas por status.
+              type: object
+              required: [ATIVA, PAUSADA, ENCERRADA]
+              properties:
+                ATIVA: { type: integer }
+                PAUSADA: { type: integer }
+                ENCERRADA: { type: integer }
+    Matricula:
+      type: object
+      required: [id, status, inicioEm, encerradaEm, createdAt, updatedAt, crianca, oficina, alteradoPor]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        status: { $ref: "#/components/schemas/StatusParticipacao" }
+        inicioEm: { $ref: "#/components/schemas/Data" }
+        encerradaEm: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        crianca:
+          type: object
+          required: [id, nome, turmaId, ativo]
+          properties:
+            id: { $ref: "#/components/schemas/Uuid" }
+            nome: { type: string }
+            turmaId: { type: [string, "null"] }
+            ativo: { type: boolean }
+        oficina:
+          type: object
+          required: [id, nome, ativa]
+          properties:
+            id: { $ref: "#/components/schemas/Uuid" }
+            nome: { type: string }
+            ativa: { type: boolean }
+        alteradoPor: { $ref: "#/components/schemas/RefOpcional" }
+
+    # ---------------------------------------------------------------- Responsáveis
+    Responsavel:
+      type: object
+      required: [id, nome, celular, email, endereco, createdAt, updatedAt]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        celular: { type: string, description: "Somente dígitos, com DDD." }
+        email: { type: [string, "null"] }
+        endereco: { type: [string, "null"] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+    ResponsavelDetalhe:
+      allOf:
+        - $ref: "#/components/schemas/Responsavel"
+        - type: object
+          required: [criancas]
+          properties:
+            criancas:
+              type: array
+              items:
+                type: object
+                required: [id, parentesco, principal, crianca]
+                properties:
+                  id: { $ref: "#/components/schemas/Uuid" }
+                  parentesco: { $ref: "#/components/schemas/Parentesco" }
+                  principal: { type: boolean }
+                  crianca:
+                    type: object
+                    required: [id, nome, ativo]
+                    properties:
+                      id: { $ref: "#/components/schemas/Uuid" }
+                      nome: { type: string }
+                      ativo: { type: boolean }
+    Vinculo:
+      type: object
+      required: [id, parentesco, principal, contatoEmergencia, autorizadoBuscar, createdAt, responsavel]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        parentesco: { $ref: "#/components/schemas/Parentesco" }
+        principal: { type: boolean }
+        contatoEmergencia: { type: boolean }
+        autorizadoBuscar: { type: boolean }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        responsavel: { $ref: "#/components/schemas/Responsavel" }
+
+    # ---------------------------------------------------------------- Crianças
+    CriancaListaBasica:
+      description: Item da listagem para o professor.
+      type: object
+      required: [id, nome, nomeSocial, dataNascimento, serie, ativo, turmaId, turma, createdAt, idade]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        nomeSocial: { type: [string, "null"] }
+        dataNascimento: { $ref: "#/components/schemas/Data" }
+        serie: { type: [string, "null"] }
+        ativo: { type: boolean }
+        turmaId: { type: [string, "null"] }
+        turma: { $ref: "#/components/schemas/RefOpcional" }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        idade: { type: integer }
+    CriancaListaCoordenacao:
+      description: Item da listagem para a coordenação.
+      allOf:
+        - $ref: "#/components/schemas/CriancaListaBasica"
+        - type: object
+          required: [bairro, recebeBolsaFamilia, possuiDeficiencia, dataIngresso]
+          properties:
+            bairro: { type: [string, "null"] }
+            recebeBolsaFamilia: { type: boolean }
+            possuiDeficiencia: { type: boolean }
+            dataIngresso: { $ref: "#/components/schemas/Data" }
+    CriancaSaude:
+      type: object
+      required:
+        - possuiDeficiencia
+        - descricaoDeficiencia
+        - convenioMedico
+        - hipertensao
+        - diabetes
+        - asma
+        - tratamentoMedico
+        - restricaoMedicamentos
+        - usoMedicamentosControlados
+        - restricoesAlimentares
+      properties:
+        possuiDeficiencia: { type: boolean }
+        descricaoDeficiencia: { type: [string, "null"] }
+        convenioMedico: { type: [string, "null"] }
+        hipertensao: { type: boolean }
+        diabetes: { type: boolean }
+        asma: { type: boolean }
+        tratamentoMedico: { type: [string, "null"] }
+        restricaoMedicamentos: { type: [string, "null"] }
+        usoMedicamentosControlados: { type: boolean }
+        restricoesAlimentares:
+          type: array
+          items: { $ref: "#/components/schemas/Ref" }
+    CriancaDetalheProfessor:
+      description: Ficha reduzida (sem CPF, RG, endereço e dados socioeconômicos).
+      allOf:
+        - $ref: "#/components/schemas/CriancaListaBasica"
+        - $ref: "#/components/schemas/CriancaSaude"
+        - type: object
+          required: [pessoasAutorizadasBuscar, responsaveis]
+          properties:
+            pessoasAutorizadasBuscar: { type: [string, "null"] }
+            responsaveis:
+              type: array
+              items: { $ref: "#/components/schemas/Vinculo" }
+    Vulnerabilidade:
+      type: object
+      required: [pontos, nivel, criterios]
+      properties:
+        pontos: { type: integer, minimum: 0, maximum: 5 }
+        nivel: { $ref: "#/components/schemas/NivelVulnerabilidade" }
+        criterios:
+          type: object
+          required: [bolsaFamilia, maisDeCincoPessoas, baixaEscolaridadePais, moradiaPrecaria, transporteEscolar]
+          properties:
+            bolsaFamilia: { type: boolean }
+            maisDeCincoPessoas: { type: boolean }
+            baixaEscolaridadePais: { type: boolean }
+            moradiaPrecaria: { type: boolean }
+            transporteEscolar: { type: boolean }
+    EscolaridadeResumo:
+      oneOf:
+        - type: object
+          required: [id, nome, baixa]
+          properties:
+            id: { $ref: "#/components/schemas/Uuid" }
+            nome: { type: string }
+            baixa: { type: boolean }
+        - type: "null"
+    CriancaDetalheCoordenacao:
+      description: Ficha completa, com o índice de vulnerabilidade social.
+      allOf:
+        - $ref: "#/components/schemas/CriancaListaCoordenacao"
+        - $ref: "#/components/schemas/CriancaSaude"
+        - type: object
+          required:
+            - dataDesligamento
+            - consentimentoLgpd
+            - consentimentoLgpdData
+            - cpf
+            - rg
+            - nacionalidade
+            - paisOrigem
+            - sexo
+            - corRaca
+            - municipioNascimento
+            - ufNascimento
+            - nomeMae
+            - escolaridadeMae
+            - profissaoMae
+            - nomePai
+            - escolaridadePai
+            - profissaoPai
+            - responsavelNome
+            - parentescoResponsavel
+            - totalPessoasCasa
+            - tipoMoradia
+            - rua
+            - cidade
+            - uf
+            - cep
+            - telefoneCelular
+            - escolaOrigem
+            - cidadeEscola
+            - anoConclusao
+            - precisaTransporteEscolar
+            - irmaosGemeos
+            - pessoasAutorizadasBuscar
+            - criadoPor
+            - atualizadoPor
+            - updatedAt
+            - responsaveis
+            - vulnerabilidade
+          properties:
+            dataDesligamento: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+            consentimentoLgpd: { type: boolean }
+            consentimentoLgpdData: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+            cpf: { type: [string, "null"], description: Somente dígitos. }
+            rg: { type: [string, "null"] }
+            nacionalidade: { type: [string, "null"] }
+            paisOrigem: { type: [string, "null"] }
+            sexo: { type: [string, "null"], enum: [M, F, null] }
+            corRaca: { type: [string, "null"] }
+            municipioNascimento: { type: [string, "null"] }
+            ufNascimento: { type: [string, "null"] }
+            nomeMae: { type: [string, "null"] }
+            escolaridadeMae: { $ref: "#/components/schemas/EscolaridadeResumo" }
+            profissaoMae: { type: [string, "null"] }
+            nomePai: { type: [string, "null"] }
+            escolaridadePai: { $ref: "#/components/schemas/EscolaridadeResumo" }
+            profissaoPai: { type: [string, "null"] }
+            responsavelNome: { type: [string, "null"] }
+            parentescoResponsavel: { type: [string, "null"] }
+            totalPessoasCasa: { type: [integer, "null"] }
+            tipoMoradia:
+              oneOf:
+                - type: object
+                  required: [id, nome, precaria]
+                  properties:
+                    id: { $ref: "#/components/schemas/Uuid" }
+                    nome: { type: string }
+                    precaria: { type: boolean }
+                - type: "null"
+            rua: { type: [string, "null"] }
+            cidade: { type: [string, "null"] }
+            uf: { type: [string, "null"] }
+            cep: { type: [string, "null"] }
+            telefoneCelular: { type: [string, "null"] }
+            escolaOrigem: { type: [string, "null"] }
+            cidadeEscola: { type: [string, "null"] }
+            anoConclusao: { type: [integer, "null"] }
+            precisaTransporteEscolar: { type: boolean }
+            irmaosGemeos: { type: [string, "null"] }
+            pessoasAutorizadasBuscar: { type: [string, "null"] }
+            criadoPor: { $ref: "#/components/schemas/RefOpcional" }
+            atualizadoPor: { $ref: "#/components/schemas/RefOpcional" }
+            updatedAt: { $ref: "#/components/schemas/DataHora" }
+            responsaveis:
+              type: array
+              items: { $ref: "#/components/schemas/Vinculo" }
+            vulnerabilidade: { $ref: "#/components/schemas/Vulnerabilidade" }
+    CriancaDetalhe:
+      oneOf:
+        - $ref: "#/components/schemas/CriancaDetalheCoordenacao"
+        - $ref: "#/components/schemas/CriancaDetalheProfessor"
+    CriancaFicha:
+      description: |
+        Campos aceitos no cadastro e na edição. Na edição, todos são opcionais e só os enviados mudam.
+        Em campos opcionais, `null` ou texto vazio limpam o valor.
+      type: object
+      properties:
+        consentimentoLgpd: { type: boolean, description: Obrigatório e igual a `true` no cadastro. }
+        nome: { type: string, minLength: 2, maxLength: 150 }
+        nomeSocial: { type: [string, "null"], maxLength: 150 }
+        dataNascimento: { type: string, format: date }
+        dataIngresso: { type: string, format: date, description: Somente no cadastro. Padrão é hoje. }
+        turmaId: { type: [string, "null"], description: "Somente no cadastro. Depois, use a transferência." }
+        ativo: { type: boolean, description: Somente na edição. Reativa ou desliga. }
+        cpf: { type: [string, "null"] }
+        rg: { type: [string, "null"], maxLength: 30 }
+        nacionalidade: { type: [string, "null"], maxLength: 60 }
+        paisOrigem: { type: [string, "null"], maxLength: 60 }
+        sexo: { type: [string, "null"], enum: [M, F, "", null] }
+        corRaca: { type: [string, "null"] }
+        municipioNascimento: { type: [string, "null"], maxLength: 100 }
+        ufNascimento: { type: [string, "null"] }
+        recebeBolsaFamilia: { type: boolean }
+        possuiDeficiencia: { type: boolean }
+        descricaoDeficiencia: { type: [string, "null"], maxLength: 1000 }
+        nomeMae: { type: string, minLength: 2, maxLength: 150 }
+        escolaridadeMaeId: { type: [string, "null"] }
+        profissaoMae: { type: [string, "null"], maxLength: 100 }
+        nomePai: { type: [string, "null"], maxLength: 150 }
+        escolaridadePaiId: { type: [string, "null"] }
+        profissaoPai: { type: [string, "null"], maxLength: 100 }
+        responsavelNome: { type: [string, "null"], maxLength: 150 }
+        parentescoResponsavel: { type: [string, "null"], maxLength: 40 }
+        totalPessoasCasa: { type: [integer, "null"], minimum: 1, maximum: 30 }
+        tipoMoradiaId: { type: [string, "null"] }
+        rua: { type: [string, "null"], maxLength: 150 }
+        bairro: { type: string, minLength: 2, maxLength: 100 }
+        cidade: { type: string, minLength: 2, maxLength: 100 }
+        uf: { type: [string, "null"] }
+        cep: { type: [string, "null"] }
+        telefoneCelular: { type: [string, "null"] }
+        escolaOrigem: { type: [string, "null"], maxLength: 150 }
+        cidadeEscola: { type: [string, "null"], maxLength: 100 }
+        serie: { type: [string, "null"], maxLength: 50 }
+        anoConclusao: { type: [integer, "null"], minimum: 1990, maximum: 2100 }
+        precisaTransporteEscolar: { type: boolean }
+        pessoasAutorizadasBuscar: { type: [string, "null"] }
+        irmaosGemeos: { type: [string, "null"], maxLength: 1000 }
+        convenioMedico: { type: [string, "null"], maxLength: 100 }
+        hipertensao: { type: boolean }
+        diabetes: { type: boolean }
+        asma: { type: boolean }
+        tratamentoMedico: { type: [string, "null"], maxLength: 1000 }
+        restricaoMedicamentos: { type: [string, "null"], maxLength: 1000 }
+        usoMedicamentosControlados: { type: boolean }
+        restricoesAlimentares:
+          type: array
+          description: Nomes das restrições. As que não existem são criadas.
+          items: { type: string }
+    Transferencia:
+      type: object
+      required: [id, motivo, createdAt, deTurma, paraTurma, alteradoPor]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        motivo: { type: [string, "null"] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        deTurma: { $ref: "#/components/schemas/RefOpcional" }
+        paraTurma: { $ref: "#/components/schemas/RefOpcional" }
+        alteradoPor: { $ref: "#/components/schemas/RefOpcional" }
+    Historico:
+      type: object
+      required: [id, tipo, descricao, dataEvento, automatico, createdAt, registradoPor]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        tipo: { type: string }
+        descricao: { type: string }
+        dataEvento: { $ref: "#/components/schemas/Data" }
+        automatico: { type: boolean }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        registradoPor: { $ref: "#/components/schemas/RefOpcional" }
+
+    # ---------------------------------------------------------------- Domínios
+    Escolaridade:
+      type: object
+      required: [id, nome, ordem, baixa]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        ordem: { type: integer }
+        baixa: { type: boolean, description: Conta como baixa escolaridade no índice de vulnerabilidade. }
+    TipoMoradia:
+      type: object
+      required: [id, nome, precaria]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        precaria: { type: boolean, description: Conta como moradia precária no índice de vulnerabilidade. }
+    Dominios:
+      type: object
+      required: [sexos, coresRaca, tiposHistorico, escolaridades, tiposMoradia, restricoesAlimentares, series, bairros]
+      properties:
+        sexos: { type: array, items: { type: string } }
+        coresRaca: { type: array, items: { type: string } }
+        tiposHistorico: { type: array, items: { type: string } }
+        escolaridades: { type: array, items: { $ref: "#/components/schemas/Escolaridade" } }
+        tiposMoradia: { type: array, items: { $ref: "#/components/schemas/TipoMoradia" } }
+        restricoesAlimentares: { type: array, items: { $ref: "#/components/schemas/Ref" } }
+        series: { type: array, items: { type: string }, description: Séries já usadas nas fichas. }
+        bairros: { type: array, items: { type: string }, description: Bairros já usados nas fichas. }
+
+    # ---------------------------------------------------------------- Calendário
+    Horario:
+      type: object
+      required:
+        [
+          id,
+          diaSemana,
+          horaInicio,
+          horaFim,
+          vigenteDe,
+          vigenteAte,
+          ativo,
+          createdAt,
+          updatedAt,
+          oficina,
+          turma,
+          professores,
+        ]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        diaSemana: { type: integer, minimum: 0, maximum: 6, description: 0 = domingo … 6 = sábado. }
+        horaInicio: { $ref: "#/components/schemas/Hora" }
+        horaFim: { $ref: "#/components/schemas/Hora" }
+        vigenteDe: { $ref: "#/components/schemas/Data" }
+        vigenteAte: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+        ativo: { type: boolean }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        oficina: { $ref: "#/components/schemas/Ref" }
+        turma: { $ref: "#/components/schemas/Ref" }
+        professores: { type: array, items: { $ref: "#/components/schemas/Ref" } }
+    DiaNaoLetivo:
+      type: object
+      required: [id, data, descricao, createdAt, turma]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        data: { $ref: "#/components/schemas/Data" }
+        descricao: { type: string }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        turma: { $ref: "#/components/schemas/RefOpcional", description: Nulo quando vale para todas as turmas. }
+    Sessao:
+      type: object
+      required:
+        - id
+        - data
+        - horaInicio
+        - horaFim
+        - status
+        - observacao
+        - dataOriginal
+        - horaInicioOriginal
+        - horaFimOriginal
+        - justificativaAlteracao
+        - alteradaPor
+        - alteradaEm
+        - horarioRecorrenteId
+        - createdAt
+        - updatedAt
+        - oficina
+        - turma
+        - professores
+        - _count
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        data: { $ref: "#/components/schemas/Data" }
+        horaInicio: { $ref: "#/components/schemas/Hora" }
+        horaFim: { $ref: "#/components/schemas/Hora" }
+        status: { $ref: "#/components/schemas/StatusSessao" }
+        observacao: { type: [string, "null"] }
+        dataOriginal:
+          description: Data antes da primeira remarcação. `null` se a aula nunca foi remarcada.
+          oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }]
+        horaInicioOriginal: { oneOf: [{ $ref: "#/components/schemas/Hora" }, { type: "null" }] }
+        horaFimOriginal: { oneOf: [{ $ref: "#/components/schemas/Hora" }, { type: "null" }] }
+        justificativaAlteracao:
+          description: Motivo da última remarcação ou do cancelamento.
+          type: [string, "null"]
+        alteradaPor: { $ref: "#/components/schemas/RefOpcional" }
+        alteradaEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        horarioRecorrenteId: { type: [string, "null"] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        oficina: { $ref: "#/components/schemas/Ref" }
+        turma: { $ref: "#/components/schemas/Ref" }
+        professores: { type: array, items: { $ref: "#/components/schemas/Ref" } }
+        _count:
+          type: object
+          required: [presencas]
+          properties:
+            presencas: { type: integer }
+    SessaoResumo:
+      type: object
+      required: [id, data, horaInicio, horaFim, status, oficina, turma, _count]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        data: { $ref: "#/components/schemas/Data" }
+        horaInicio: { $ref: "#/components/schemas/Hora" }
+        horaFim: { $ref: "#/components/schemas/Hora" }
+        status: { $ref: "#/components/schemas/StatusSessao" }
+        oficina: { $ref: "#/components/schemas/Ref" }
+        turma: { $ref: "#/components/schemas/Ref" }
+        _count:
+          type: object
+          required: [presencas]
+          properties:
+            presencas: { type: integer }
+
+    # ---------------------------------------------------------------- Chamada
+    Chamada:
+      type: object
+      required: [sessao, resumo, presencas]
+      properties:
+        sessao:
+          type: object
+          required: [id, data, horaInicio, horaFim, status, oficinaId, turmaId, oficina, turma]
+          properties:
+            id: { $ref: "#/components/schemas/Uuid" }
+            data: { $ref: "#/components/schemas/Data" }
+            horaInicio: { $ref: "#/components/schemas/Hora" }
+            horaFim: { $ref: "#/components/schemas/Hora" }
+            status: { $ref: "#/components/schemas/StatusSessao" }
+            oficinaId: { $ref: "#/components/schemas/Uuid" }
+            turmaId: { $ref: "#/components/schemas/Uuid" }
+            oficina: { $ref: "#/components/schemas/Ref" }
+            turma: { $ref: "#/components/schemas/Ref" }
+        resumo:
+          type: object
+          required: [total, presentes, faltas, pendentes, semAvaliacao]
+          properties:
+            total: { type: integer }
+            presentes: { type: integer }
+            faltas: { type: integer }
+            pendentes: { type: integer }
+            semAvaliacao: { type: integer, description: Presentes ainda sem estrelas de comportamento. }
+        presencas:
+          type: array
+          items:
+            type: object
+            required: [id, status, comportamento, registradaEm, crianca, registradaPor, justificativa]
+            properties:
+              id: { $ref: "#/components/schemas/Uuid" }
+              status: { $ref: "#/components/schemas/StatusPresenca" }
+              comportamento: { type: [integer, "null"], minimum: 1, maximum: 5, description: Estrelas (1 a 5). }
+              registradaEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+              crianca:
+                type: object
+                required: [id, nome, dataNascimento]
+                properties:
+                  id: { $ref: "#/components/schemas/Uuid" }
+                  nome: { type: string }
+                  dataNascimento: { $ref: "#/components/schemas/Data" }
+              registradaPor: { $ref: "#/components/schemas/RefOpcional" }
+              justificativa:
+                oneOf:
+                  - type: object
+                    required: [id, motivo, status, avaliadaEm]
+                    properties:
+                      id: { $ref: "#/components/schemas/Uuid" }
+                      motivo: { type: string }
+                      status: { $ref: "#/components/schemas/StatusJustificativa" }
+                      avaliadaEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+                  - type: "null"
+    Justificativa:
+      type: object
+      required: [id, motivo, status, avaliadaEm, createdAt, updatedAt, registradaPor, avaliadaPor, presenca]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        motivo: { type: string }
+        status: { $ref: "#/components/schemas/StatusJustificativa" }
+        avaliadaEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        registradaPor: { $ref: "#/components/schemas/RefOpcional" }
+        avaliadaPor: { $ref: "#/components/schemas/RefOpcional" }
+        presenca:
+          type: object
+          required: [id, status, crianca, sessao]
+          properties:
+            id: { $ref: "#/components/schemas/Uuid" }
+            status: { $ref: "#/components/schemas/StatusPresenca" }
+            crianca: { $ref: "#/components/schemas/Ref" }
+            sessao:
+              type: object
+              required: [id, data, oficina, turma]
+              properties:
+                id: { $ref: "#/components/schemas/Uuid" }
+                data: { $ref: "#/components/schemas/Data" }
+                oficina: { $ref: "#/components/schemas/Ref" }
+                turma: { $ref: "#/components/schemas/Ref" }
+
+    # ---------------------------------------------------------------- Acompanhamento
+    RegistroAula:
+      type: object
+      required: [id, data, nota, observacao, sessaoId, createdAt, updatedAt, crianca, oficina, professor]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        data: { $ref: "#/components/schemas/Data" }
+        nota: { type: [number, "null"], minimum: 0, maximum: 10 }
+        observacao: { type: [string, "null"] }
+        sessaoId: { type: [string, "null"] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        crianca: { $ref: "#/components/schemas/Ref" }
+        oficina: { $ref: "#/components/schemas/Ref" }
+        professor: { $ref: "#/components/schemas/RefOpcional" }
+    RegistroNutricional:
+      type: object
+      required: [id, data, pesoKg, alturaM, imc, createdAt, crianca, registradoPor]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        data: { $ref: "#/components/schemas/Data" }
+        pesoKg: { type: number }
+        alturaM: { type: number }
+        imc: { type: [number, "null"], description: "Peso ÷ altura², com uma casa decimal." }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        crianca: { $ref: "#/components/schemas/Ref" }
+        registradoPor: { $ref: "#/components/schemas/RefOpcional" }
+    AlertaNutricional:
+      type: object
+      required: [id, descricao, resolvido, resolvidoEm, createdAt, crianca, resolvidoPor]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        descricao: { type: string }
+        resolvido: { type: boolean }
+        resolvidoEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        crianca: { $ref: "#/components/schemas/Ref" }
+        resolvidoPor: { $ref: "#/components/schemas/RefOpcional" }
+
+    # ---------------------------------------------------------------- Relatórios
+    LinhaFrequencia:
+      type: object
+      required: [chave, nome, presentes, faltas, faltasJustificadas, pendentes, taxaPresenca]
+      properties:
+        chave: { type: string, description: "Id da criança, oficina ou turma, ou o mês (AAAA-MM)." }
+        nome: { type: string }
+        presentes: { type: integer }
+        faltas: { type: integer }
+        faltasJustificadas: { type: integer }
+        pendentes: { type: integer }
+        taxaPresenca: { type: [number, "null"], description: "presentes ÷ (presentes + faltas), em %." }
+    Frequencia:
+      type: object
+      required: [periodo, agrupadoPor, totais, linhas]
+      properties:
+        periodo: { $ref: "#/components/schemas/Periodo" }
+        agrupadoPor: { type: string, enum: [crianca, oficina, turma, mes] }
+        totais:
+          type: object
+          required: [presentes, faltas, faltasJustificadas, pendentes, taxaPresenca]
+          properties:
+            presentes: { type: integer }
+            faltas: { type: integer }
+            faltasJustificadas: { type: integer }
+            pendentes: { type: integer }
+            taxaPresenca: { type: [number, "null"] }
+        linhas: { type: array, items: { $ref: "#/components/schemas/LinhaFrequencia" } }
+    Periodo:
+      type: object
+      required: [de, ate]
+      properties:
+        de: { type: string, format: date }
+        ate: { type: string, format: date }
+    DashboardProfessor:
+      type: object
+      required: [perfil, hoje, sessoesHoje, proximasSessoes, chamadasPendentes]
+      properties:
+        perfil: { type: string, const: PROFESSOR }
+        hoje: { type: string, format: date }
+        sessoesHoje: { type: array, items: { $ref: "#/components/schemas/SessaoResumo" } }
+        proximasSessoes: { type: array, items: { $ref: "#/components/schemas/SessaoResumo" } }
+        chamadasPendentes: { type: array, items: { $ref: "#/components/schemas/SessaoResumo" } }
+    DashboardCoordenacao:
+      type: object
+      required: [perfil, hoje, totais, aulas, pendencias, frequenciaMes]
+      properties:
+        perfil: { type: string, enum: [COORDENADOR, ADMIN] }
+        hoje: { type: string, format: date }
+        totais:
+          type: object
+          required: [criancasAtivas, criancasSemTurma, turmasAtivas, oficinasAtivas, professoresAtivos]
+          properties:
+            criancasAtivas: { type: integer }
+            criancasSemTurma: { type: integer }
+            turmasAtivas: { type: integer }
+            oficinasAtivas: { type: integer }
+            professoresAtivos: { type: integer }
+        aulas:
+          type: object
+          required: [sessoesHoje, chamadasPendentes, sessoesSemProfessorProximos30Dias]
+          properties:
+            sessoesHoje: { type: integer }
+            chamadasPendentes: { type: integer }
+            sessoesSemProfessorProximos30Dias: { type: integer }
+        pendencias:
+          type: object
+          required: [justificativasPendentes, alertasNutricionaisAbertos]
+          properties:
+            justificativasPendentes: { type: integer }
+            alertasNutricionaisAbertos: { type: integer }
+        frequenciaMes:
+          type: object
+          required: [periodo, presentes, faltas, pendentes, taxaPresenca]
+          properties:
+            periodo: { $ref: "#/components/schemas/Periodo" }
+            presentes: { type: integer }
+            faltas: { type: integer }
+            pendentes: { type: integer }
+            taxaPresenca: { type: [number, "null"] }
+        usuarios:
+          description: Somente para ADMIN.
+          type: object
+          required: [ativosPorPerfil, inativos]
+          properties:
+            ativosPorPerfil:
+              type: array
+              items:
+                type: object
+                required: [role, total]
+                properties:
+                  role: { $ref: "#/components/schemas/Role" }
+                  total: { type: integer }
+            inativos: { type: integer }
+    ItemContagem:
+      type: object
+      required: [rotulo, quantidade, percentual]
+      properties:
+        rotulo: { type: string }
+        quantidade: { type: integer }
+        percentual: { type: number, description: "Percentual sobre o total de alunos, com uma casa decimal." }
+    QuantidadePercentual:
+      type: object
+      required: [quantidade, percentual]
+      properties:
+        quantidade: { type: integer }
+        percentual: { type: number }
+    AnaliseSocial:
+      type: object
+      required: [filtros, opcoes, geradoEm, cards, perfilAlunos, perfilFamilias, origem, saude, vulnerabilidade]
+      properties:
+        filtros:
+          type: object
+          required: [ano, serie, bairro]
+          properties:
+            ano: { type: integer }
+            serie: { type: [string, "null"] }
+            bairro: { type: [string, "null"] }
+        opcoes:
+          type: object
+          required: [anos, series, bairros]
+          properties:
+            anos: { type: array, items: { type: integer } }
+            series: { type: array, items: { type: string } }
+            bairros: { type: array, items: { type: string } }
+        geradoEm: { $ref: "#/components/schemas/DataHora" }
+        cards:
+          type: object
+          required: [totalAlunos, bolsaFamilia, comDeficiencia, mediaPessoasPorCasa, precisamTransporte, frequencia]
+          properties:
+            totalAlunos: { type: integer }
+            bolsaFamilia: { $ref: "#/components/schemas/QuantidadePercentual" }
+            comDeficiencia: { $ref: "#/components/schemas/QuantidadePercentual" }
+            mediaPessoasPorCasa:
+              type: object
+              required: [valor, informados]
+              properties:
+                valor: { type: [number, "null"] }
+                informados: { type: integer, description: Alunos com o total de pessoas informado. }
+            precisamTransporte: { $ref: "#/components/schemas/QuantidadePercentual" }
+            frequencia:
+              description: |
+                Frequência no ano filtrado: aulas não canceladas, sem presença PENDENTE. `taxaMedia` é a média das
+                taxas individuais (cada aluno pesa igual) e é `null` sem chamadas. Alunos sem chamada não entram.
+              type: object
+              required: [taxaMedia, abaixoDoLimite, limite, alunosComChamada]
+              properties:
+                taxaMedia: { type: [number, "null"], example: 82.4 }
+                abaixoDoLimite: { type: integer, description: Alunos com taxa menor que `limite`. }
+                limite: { type: number, example: 75 }
+                alunosComChamada: { type: integer, description: Base do cálculo. }
+        perfilAlunos:
+          type: object
+          required: [idade, genero, racaCor]
+          properties:
+            idade: { type: array, items: { $ref: "#/components/schemas/ItemContagem" } }
+            genero:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/ItemContagem"
+                  - type: object
+                    required: [valor]
+                    properties:
+                      valor: { type: [string, "null"], enum: [M, F, null] }
+            racaCor: { type: array, items: { $ref: "#/components/schemas/ItemContagem" } }
+        perfilFamilias:
+          type: object
+          required: [escolaridadePais, profissoes, tamanhoFamilias]
+          properties:
+            escolaridadePais:
+              type: array
+              items:
+                type: object
+                required: [rotulo, quantidade]
+                properties:
+                  rotulo: { type: string }
+                  quantidade: { type: integer }
+            profissoes:
+              type: array
+              items:
+                type: object
+                required: [rotulo, quantidade]
+                properties:
+                  rotulo: { type: string }
+                  quantidade: { type: integer }
+            tamanhoFamilias: { type: array, items: { $ref: "#/components/schemas/ItemContagem" } }
+        origem:
+          type: object
+          required: [porBairro, escolas]
+          properties:
+            porBairro: { type: array, items: { $ref: "#/components/schemas/ItemContagem" } }
+            escolas: { type: array, items: { $ref: "#/components/schemas/ItemContagem" } }
+        saude:
+          type: object
+          required: [condicoes, comAlgumaCondicao, restricoesAlimentares]
+          properties:
+            condicoes: { type: array, items: { $ref: "#/components/schemas/ItemContagem" } }
+            comAlgumaCondicao: { $ref: "#/components/schemas/ItemContagem" }
+            restricoesAlimentares: { type: array, items: { $ref: "#/components/schemas/ItemContagem" } }
+        vulnerabilidade:
+          type: object
+          required: [distribuicao, mediaPontos, indiceMedioPercentual]
+          properties:
+            distribuicao:
+              type: array
+              items:
+                allOf:
+                  - $ref: "#/components/schemas/ItemContagem"
+                  - type: object
+                    required: [nivel]
+                    properties:
+                      nivel: { $ref: "#/components/schemas/NivelVulnerabilidade" }
+            mediaPontos: { type: [number, "null"] }
+            indiceMedioPercentual:
+              description: Pontos obtidos sobre o máximo possível (5 critérios por aluno), em %. `null` sem alunos.
+              type: [number, "null"]
+              example: 35
+    MediaEstrelas:
+      type: object
+      required: [media, avaliacoes]
+      properties:
+        media: { type: [number, "null"], description: Média das estrelas (1 a 5). `null` sem avaliações. }
+        avaliacoes: { type: integer }
+    HistoricoCrianca:
+      type: object
+      required:
+        - crianca
+        - periodo
+        - frequenciaPorOficina
+        - frequenciaTotal
+        - ultimasChamadas
+        - comportamento
+        - vulnerabilidade
+        - registrosAula
+        - nutricao
+      properties:
+        crianca:
+          type: object
+          required: [id, nome, dataNascimento, ativo, turma, matriculas]
+          properties:
+            id: { $ref: "#/components/schemas/Uuid" }
+            nome: { type: string }
+            dataNascimento: { $ref: "#/components/schemas/Data" }
+            ativo: { type: boolean }
+            turma: { $ref: "#/components/schemas/RefOpcional" }
+            matriculas:
+              type: array
+              items:
+                type: object
+                required: [id, status, inicioEm, encerradaEm, oficina]
+                properties:
+                  id: { $ref: "#/components/schemas/Uuid" }
+                  status: { $ref: "#/components/schemas/StatusParticipacao" }
+                  inicioEm: { $ref: "#/components/schemas/Data" }
+                  encerradaEm: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+                  oficina: { $ref: "#/components/schemas/Ref" }
+        periodo: { $ref: "#/components/schemas/Periodo" }
+        frequenciaPorOficina:
+          description: Frequência no período, por oficina. `frequenciaBaixa` indica taxa abaixo de 75%.
+          type: array
+          items:
+            allOf:
+              - $ref: "#/components/schemas/LinhaFrequencia"
+              - type: object
+                required: [frequenciaBaixa]
+                properties:
+                  frequenciaBaixa: { type: boolean }
+        frequenciaTotal:
+          description: Soma de todas as oficinas no período. Sem chamada, `taxaPresenca` é `null` e não há alerta.
+          type: object
+          required: [presentes, faltas, faltasJustificadas, pendentes, taxaPresenca, frequenciaBaixa]
+          properties:
+            presentes: { type: integer }
+            faltas: { type: integer }
+            faltasJustificadas: { type: integer }
+            pendentes: { type: integer }
+            taxaPresenca: { type: [number, "null"] }
+            frequenciaBaixa: { type: boolean }
+        ultimasChamadas:
+          description: As 10 chamadas mais recentes já feitas (sem pendentes e sem aulas canceladas).
+          type: array
+          items:
+            type: object
+            required: [sessaoId, data, horaInicio, oficina, status, comportamento, faltaJustificada]
+            properties:
+              sessaoId: { $ref: "#/components/schemas/Uuid" }
+              data: { $ref: "#/components/schemas/Data" }
+              horaInicio: { $ref: "#/components/schemas/Hora" }
+              oficina: { $ref: "#/components/schemas/Ref" }
+              status: { $ref: "#/components/schemas/StatusPresenca" }
+              comportamento: { type: [integer, "null"], minimum: 1, maximum: 5 }
+              faltaJustificada: { type: boolean, description: Falta com justificativa aprovada. }
+        comportamento:
+          description: Média das estrelas no mês atual e no ano atual.
+          type: object
+          required: [mes, ano]
+          properties:
+            mes: { $ref: "#/components/schemas/MediaEstrelas" }
+            ano: { $ref: "#/components/schemas/MediaEstrelas" }
+        vulnerabilidade: { $ref: "#/components/schemas/Vulnerabilidade" }
+        registrosAula:
+          type: array
+          items:
+            type: object
+            required: [id, data, nota, observacao, oficina, professor]
+            properties:
+              id: { $ref: "#/components/schemas/Uuid" }
+              data: { $ref: "#/components/schemas/Data" }
+              nota: { type: [number, "null"] }
+              observacao: { type: [string, "null"] }
+              oficina: { $ref: "#/components/schemas/Ref" }
+              professor: { $ref: "#/components/schemas/RefOpcional" }
+        nutricao:
+          type: object
+          required: [ultimasMedidas, alertasAbertos]
+          properties:
+            ultimasMedidas:
+              type: array
+              items:
+                type: object
+                required: [id, data, pesoKg, alturaM, imc]
+                properties:
+                  id: { $ref: "#/components/schemas/Uuid" }
+                  data: { $ref: "#/components/schemas/Data" }
+                  pesoKg: { type: number }
+                  alturaM: { type: number }
+                  imc: { type: [number, "null"] }
+            alertasAbertos:
+              type: array
+              items:
+                type: object
+                required: [id, descricao, createdAt]
+                properties:
+                  id: { $ref: "#/components/schemas/Uuid" }
+                  descricao: { type: string }
+                  createdAt: { $ref: "#/components/schemas/DataHora" }

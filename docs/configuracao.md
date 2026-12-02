@@ -1,0 +1,58 @@
+# Configuração
+
+## Pré-requisitos
+
+- Node.js 24, a mesma versão da CI
+- PostgreSQL 16 ou mais recente. A CI usa a versão 18.
+
+## Variáveis de ambiente
+
+Copie `.env.example` para `.env`. O arquivo `.env` nunca é versionado.
+
+| Variável            | Obrigatória   | Padrão                            | Uso                                                                                                |
+| ------------------- | ------------- | --------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `DATABASE_URL`      | Sim           | —                                 | Conexão com o PostgreSQL. Caracteres especiais da senha precisam ser codificados (`@` vira `%40`). |
+| `JWT_SECRET`        | Sim           | —                                 | Segredo dos tokens, com no mínimo 32 caracteres. Sem ele, a API não inicia.                        |
+| `JWT_EXPIRES_IN`    | Não           | `1h`                              | Validade do token, no formato aceito pelo `jsonwebtoken` (`30m`, `8h`, `1d`).                      |
+| `PORT`              | Não           | `3000`                            | Porta HTTP.                                                                                        |
+| `CORS_ORIGIN`       | Não           | vazio                             | Origens permitidas, separadas por vírgula. Vazio bloqueia todos os navegadores.                    |
+| `ADMIN_NOME`        | Não           | `Administrador do Sistema`        | Nome do primeiro administrador.                                                                    |
+| `ADMIN_EMAIL`       | Para os seeds | —                                 | E-mail do primeiro administrador.                                                                  |
+| `ADMIN_SENHA`       | Para os seeds | —                                 | Senha do primeiro administrador, de 8 a 72 caracteres.                                             |
+| `TEST_DATABASE_URL` | Não           | `DATABASE_URL` com sufixo `_test` | Banco usado por `npm test`. Veja [testes](testes.md).                                              |
+
+Para gerar um `JWT_SECRET`:
+
+```bash
+node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"
+```
+
+## Banco de dados
+
+```bash
+npm run db:deploy   # aplica todas as migrações
+npm run db:seed     # domínios da ficha e primeiro administrador
+```
+
+O `db:seed` roda dois scripts, nesta ordem:
+
+1. **`prisma/seed-dominios.ts`** cria escolaridades, tipos de moradia e restrições alimentares. É idempotente e não sobrescreve ajustes feitos depois pela coordenação.
+2. **`prisma/seed-admin.ts`** cria ou atualiza o administrador de `ADMIN_EMAIL`. Ao rodar de novo, o usuário volta a ser `ADMIN` ativo, e a senha é redefinida para `ADMIN_SENHA`.
+
+Para criar o primeiro administrador sem tocar em um usuário existente, use `npm run create-admin`: se o e-mail já existir, o script não faz nada.
+
+Não existe cadastro público nem tela de primeiro acesso. Os demais usuários são criados por um administrador, por `POST /usuarios`. Veja o [ADR 0003](adr/0003-primeiro-admin-por-script.md).
+
+## Desenvolvimento
+
+```bash
+npm run dev
+```
+
+A documentação interativa da API fica em `http://localhost:3000/docs`. Veja o [contrato da API](api.md).
+
+Durante o desenvolvimento, o Prisma Studio ajuda a inspecionar os dados:
+
+```bash
+npx prisma studio
+```
