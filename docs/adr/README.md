@@ -11,6 +11,7 @@ Cada ADR registra uma decisão importante: o contexto, a decisão tomada e as co
 | [0005](0005-fuso-america-fortaleza.md)       | "Hoje" no fuso America/Fortaleza         | Aceita |
 | [0006](0006-perfil-lido-do-banco.md)         | Perfil lido do banco a cada requisição   | Aceita |
 | [0007](0007-auditoria-na-mesma-transacao.md) | Auditoria na mesma transação da operação | Aceita |
+| [0008](0008-sessoes-com-refresh-token.md)    | Sessões com refresh token rotativo       | Aceita |
 
 ## Modelo
 

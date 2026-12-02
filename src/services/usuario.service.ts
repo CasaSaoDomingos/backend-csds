@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt"
 import { prisma } from "../lib/prisma"
+import { revogarSessoesDoUsuario } from "../lib/sessao"
 import { AppError } from "../middlewares/error.middleware"
 import { AuthUser, Role } from "../middlewares/auth.middleware"
 import { validateOptionalCelular } from "../lib/validators"
@@ -210,8 +211,14 @@ export class UserService {
     }
 
     // A troca de senha aparece só como fato, nunca com valor ou hash.
+    // Senha nova ou conta desativada: todas as sessões abertas caem.
+    const encerrarSessoes = payload.senhaHash !== undefined || payload.ativo === false
     return comAuditoria(
-      (tx) => tx.usuario.update({ where: { id }, data: payload, select: usuarioSelect }),
+      async (tx) => {
+        const atualizado = await tx.usuario.update({ where: { id }, data: payload, select: usuarioSelect })
+        if (encerrarSessoes) await revogarSessoesDoUsuario(tx, id)
+        return atualizado
+      },
       () => ({
         acao: "EDITAR",
         entidade: "usuario",
@@ -234,7 +241,10 @@ export class UserService {
     }
 
     await comAuditoria(
-      (tx) => tx.usuario.update({ where: { id }, data: { ativo: false } }),
+      async (tx) => {
+        await tx.usuario.update({ where: { id }, data: { ativo: false } })
+        await revogarSessoesDoUsuario(tx, id)
+      },
       () => ({ acao: "DESATIVAR", entidade: "usuario", entidadeId: id, descricao: `Conta de ${userExists.nome}.` }),
     )
     return { message: "Usuário desativado com sucesso." }

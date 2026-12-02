@@ -4,11 +4,17 @@ import { env } from "./env"
 const ISSUER = "backend-csds"
 const AUDIENCE = "frontend-csds"
 
-// O token leva só o id do usuário (claim "sub"). Role e "ativo" são lidos do
-// banco a cada requisição, então mudar permissão ou desativar vale na hora.
-export function signToken(userId: string): string {
-  return jwt.sign({}, env.jwtSecret, {
-    subject: userId,
+export interface TokenAcesso {
+  usuarioId: string
+  sessaoId: string
+}
+
+// O token leva o id do usuário (claim "sub") e o da sessão de login ("sid"). Role, "ativo"
+// e a revogação da sessão são lidos do banco a cada requisição: mudar permissão, desativar
+// o usuário ou sair do sistema vale na hora.
+export function signToken(usuarioId: string, sessaoId: string): string {
+  return jwt.sign({ sid: sessaoId }, env.jwtSecret, {
+    subject: usuarioId,
     algorithm: "HS256",
     issuer: ISSUER,
     audience: AUDIENCE,
@@ -16,7 +22,7 @@ export function signToken(userId: string): string {
   })
 }
 
-export function verifyToken(token: string): string {
+export function verifyToken(token: string): TokenAcesso {
   const decoded = jwt.verify(token, env.jwtSecret, {
     algorithms: ["HS256"], // bloqueia "alg: none" e troca de algoritmo
     issuer: ISSUER,
@@ -26,6 +32,9 @@ export function verifyToken(token: string): string {
   if (typeof decoded === "string" || !decoded.sub) {
     throw new Error("Token sem subject.")
   }
+  if (typeof decoded.sid !== "string" || !decoded.sid) {
+    throw new Error("Token sem sessão.")
+  }
 
-  return decoded.sub
+  return { usuarioId: decoded.sub, sessaoId: decoded.sid }
 }

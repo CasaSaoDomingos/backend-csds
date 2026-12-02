@@ -68,6 +68,7 @@ erDiagram
 | `RelatorioComportamento`                            | `relatorios_comportamento`                                 | Relato **imutável** do professor (gatilho no banco) e o contato da coordenação com a família.         |
 | `RegistroNutricional` e `AlertaNutricional`         | `registros_nutricionais`, `alertas_nutricionais`           | Peso, altura e alertas nutricionais.                                                                  |
 | `Auditoria`                                         | `auditoria`                                                | Registro **imutável** das ações (gatilho no banco). Veja [auditoria](regras-de-negocio/auditoria.md). |
+| `SessaoUsuario`                                     | `sessoes_usuario`                                          | Hash dos refresh tokens de cada login. Veja o [ADR 0008](adr/0008-sessoes-com-refresh-token.md).      |
 
 ## Regras de exclusão
 

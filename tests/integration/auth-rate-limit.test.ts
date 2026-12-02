@@ -18,4 +18,16 @@ describe("limite de tentativas de login", () => {
     expect(bloqueada.status).toBe(429)
     expect(bloqueada.body.message).toBe("Muitas tentativas. Tente novamente mais tarde.")
   })
+
+  it("renovação e logout: bloqueia a partir do 31º pedido em 15 minutos", async () => {
+    const renovar = () => request(app).post("/auth/refresh").send({ refreshToken: "token-inexistente" })
+
+    for (let i = 0; i < 29; i++) {
+      expect((await renovar()).status).toBe(401)
+    }
+    // Logout conta no mesmo limite.
+    expect((await request(app).post("/auth/logout").send({ refreshToken: "token-inexistente" })).status).toBe(200)
+
+    expect((await renovar()).status).toBe(429)
+  })
 })

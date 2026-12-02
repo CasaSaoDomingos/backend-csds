@@ -26,8 +26,17 @@ describe("parsePagination", () => {
 })
 
 describe("JWT", () => {
-  it("assina e lê o id do usuário", () => {
-    expect(verifyToken(signToken("usuario-1"))).toBe("usuario-1")
+  it("assina e lê o id do usuário e da sessão", () => {
+    expect(verifyToken(signToken("usuario-1", "sessao-1"))).toEqual({ usuarioId: "usuario-1", sessaoId: "sessao-1" })
+  })
+
+  it("rejeita token sem sessão", () => {
+    const semSessao = jwt.sign({}, process.env.JWT_SECRET as string, {
+      subject: "usuario-1",
+      issuer: "backend-csds",
+      audience: "frontend-csds",
+    })
+    expect(() => verifyToken(semSessao)).toThrow()
   })
 
   it("rejeita token de outro emissor", () => {

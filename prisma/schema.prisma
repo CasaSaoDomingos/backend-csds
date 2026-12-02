@@ -80,6 +80,7 @@ model Usuario {
   relatosEscritos           RelatorioComportamento[] @relation("RelatoProfessor")
   relatosLidos              RelatorioComportamento[] @relation("RelatoLidoPor")
   relatosContatados         RelatorioComportamento[] @relation("RelatoContatoPor")
+  sessoes                   SessaoUsuario[]
 
   // Auditoria básica: quem criou a conta, quando foi criada/alterada e o último acesso.
   criadoPorId   String?
@@ -96,6 +97,27 @@ model Usuario {
 
   @@index([role])
   @@map("usuarios")
+}
+
+// Sessão de login: guarda só o hash do refresh token. Cada renovação cria uma linha nova
+// da mesma família (um login) e marca a anterior como usada. Reusar um token já usado
+// revoga a família inteira. Revogar = logout, troca de senha ou desativação do usuário.
+model SessaoUsuario {
+  id         String    @id @default(uuid())
+  familiaId  String    @db.VarChar(36)
+  tokenHash  String    @unique @db.VarChar(64) // SHA-256 em hexadecimal
+  expiraEm   DateTime
+  usadaEm    DateTime?
+  revogadaEm DateTime?
+
+  usuarioId String
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([familiaId])
+  @@index([usuarioId, revogadaEm])
+  @@map("sessoes_usuario")
 }
 
 // Turmas, crianças e responsáveis
