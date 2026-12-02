@@ -10,6 +10,7 @@ Cada documento descreve as regras e as rotas de um módulo. As permissões por p
 | Calendário                       | [calendario.md](calendario.md)                                 | `/horarios`, `/dias-nao-letivos`, `/sessoes`                                      |
 | Chamada e justificativas         | [chamada-e-justificativas.md](chamada-e-justificativas.md)     | `/sessoes/:id/chamada`, `/sessoes/:id/presencas`, `/presencas`, `/justificativas` |
 | Registro de aula                 | [registro-de-aula.md](registro-de-aula.md)                     | `/registros-aula`                                                                 |
+| Relatos de comportamento         | [relatos-de-comportamento.md](relatos-de-comportamento.md)     | `/relatorios-comportamento`                                                       |
 | Nutrição                         | [nutricao.md](nutricao.md)                                     | `/nutricao`                                                                       |
 | Relatórios e análise social      | [analise-social.md](analise-social.md)                         | `/relatorios`                                                                     |
 | Auditoria                        | [auditoria.md](auditoria.md)                                   | `/auditoria`                                                                      |
@@ -18,7 +19,6 @@ Cada documento descreve as regras e as rotas de um módulo. As permissões por p
 
 | Módulo                              | Issue                                                                        |
 | ----------------------------------- | ---------------------------------------------------------------------------- |
-| Relatórios de comportamento         | [backend-csds#11](https://github.com/CasaSaoDomingos/backend-csds/issues/11) |
 | Ranking de comportamento, por turma | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
 
 ## Fluxo da rotina

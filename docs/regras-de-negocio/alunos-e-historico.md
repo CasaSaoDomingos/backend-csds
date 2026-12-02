@@ -53,7 +53,7 @@ Os níveis são **baixa** (0 a 1 ponto), **média** (2 a 3) e **alta** (4 a 5). 
 - `POST` recebe `{ tipo, descricao, dataEvento }`. A criança e o autor são definidos pelo sistema, nunca pelo corpo da requisição.
 - A data do evento não pode ser no futuro.
 - **Imutável:** não existem rotas de edição nem de exclusão, e a chave estrangeira usa `Restrict`. Uma correção é feita com um novo registro.
-- Registros automáticos (`automatico: true`): entrada no projeto, mudança de série, mudança de escola, desligamento e retorno.
+- Registros automáticos (`automatico: true`): entrada no projeto, mudança de série, mudança de escola, desligamento, retorno e o contato com a família registrado a partir de um [relato de comportamento](relatos-de-comportamento.md) (tipo "Acompanhamento social").
 
 ## Responsáveis
 

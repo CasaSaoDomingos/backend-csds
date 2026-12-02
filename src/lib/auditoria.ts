@@ -21,6 +21,8 @@ export const ACOES_AUDITORIA = [
   "ABRIR_CHAMADA",
   "REGISTRAR_PRESENCA",
   "AVALIAR",
+  "REGISTRAR_LEITURA",
+  "REGISTRAR_CONTATO",
   "LOGIN",
   "LOGIN_FALHOU",
 ] as const
@@ -43,6 +45,7 @@ export const ENTIDADES_AUDITORIA = [
   "registro_nutricional",
   "alerta_nutricional",
   "historico",
+  "relatorio_comportamento",
   "escolaridade",
   "tipo_moradia",
 ] as const

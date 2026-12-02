@@ -13,7 +13,7 @@ Acompanhamento pedagógico individual de cada criança em cada oficina: uma **no
 - Há no máximo um registro por criança em cada sessão. Para mudar, edite o registro existente (409 se tentar criar outro).
 - O professor vê, edita e exclui **apenas os próprios** registros. A coordenação acessa todos.
 
-O registro de aula é diferente dos **relatórios de comportamento** planejados em [backend-csds#11](https://github.com/CasaSaoDomingos/backend-csds/issues/11). Aqueles serão imutáveis e terão um fluxo de contato com os responsáveis.
+O registro de aula é diferente dos [relatos de comportamento](relatos-de-comportamento.md), que são imutáveis e têm um fluxo de contato com os responsáveis.
 
 ## Rotas
 

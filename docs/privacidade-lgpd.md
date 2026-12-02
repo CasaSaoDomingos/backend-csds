@@ -26,6 +26,7 @@ O sistema guarda dados pessoais de **crianças e adolescentes** e de suas famíl
 | Ficha                                 | Completa, com índice de vulnerabilidade           | Reduzida: **sem** CPF, RG, endereço e dados socioeconômicos |
 | Saúde e restrições                    | Sim                                               | **Sim**, por segurança durante as atividades                |
 | Responsáveis e quem pode buscar       | Sim                                               | Sim                                                         |
+| Relatos de comportamento              | Todos, com a observação do contato com a família  | Só os próprios, sem a observação da coordenação             |
 | Análise social, frequência e nutrição | Sim                                               | Não                                                         |
 
 ## Dados da equipe

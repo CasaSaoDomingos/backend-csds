@@ -86,6 +86,10 @@ Legenda:
 | PUT               | `/justificativas/:id/avaliacao`                          | Coord.               |
 | GET, POST         | `/registros-aula`                                        | todos (†)            |
 | GET, PUT, DELETE  | `/registros-aula/:id`                                    | todos (†)            |
+| GET, POST         | `/relatorios-comportamento`                              | todos (†)            |
+| GET               | `/relatorios-comportamento/:id`                          | todos (†)            |
+| POST              | `/relatorios-comportamento/:id/leitura`                  | Coord.               |
+| POST              | `/relatorios-comportamento/:id/contato`                  | Coord.               |
 | GET, POST         | `/nutricao/registros`                                    | Coord.               |
 | DELETE            | `/nutricao/registros/:id`                                | Coord.               |
 | GET, POST         | `/nutricao/alertas`                                      | Coord.               |
@@ -111,6 +115,9 @@ Legenda:
   - o professor lista e altera apenas os próprios registros;
   - o professor só registra a partir de uma sessão em que a criança está na lista;
   - a coordenação pode registrar sem sessão.
+- **`/relatorios-comportamento`:**
+  - o professor registra apenas em sessões em que está escalado, para crianças da lista;
+  - o professor vê apenas os próprios relatos, sem a observação da coordenação e sem os telefones dos responsáveis.
 - **`/relatorios/dashboard`:** o conteúdo muda conforme o perfil. Veja [relatórios](regras-de-negocio/analise-social.md#painel-inicial).
 
 > **A matriz é verificada pelos testes.** [`tests/integration/permissoes.test.ts`](../tests/integration/permissoes.test.ts) confere as rotas mais sensíveis para os três perfis. Ao mudar uma permissão, atualize esta tabela e o teste no mesmo PR.

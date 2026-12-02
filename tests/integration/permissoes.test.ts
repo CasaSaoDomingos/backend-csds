@@ -26,6 +26,10 @@ const matriz: [string, string, number, number, number][] = [
   ["get", "/nutricao/alertas", 200, 200, 403],
   ["get", "/justificativas", 200, 200, 403],
   ["get", "/dominios", 200, 200, 200],
+  ["get", "/relatorios-comportamento", 200, 200, 200],
+  // Id inexistente: a coordenação chega ao 404; o professor é barrado antes (403).
+  ["post", "/relatorios-comportamento/inexistente/leitura", 404, 404, 403],
+  ["post", "/relatorios-comportamento/inexistente/contato", 404, 404, 403],
 ]
 
 describe("matriz de permissões por perfil", () => {
