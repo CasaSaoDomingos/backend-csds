@@ -80,5 +80,9 @@
     "prisma@7.10.0": true,
     "@prisma/engines@7.10.0": true,
     "esbuild@0.28.2": true
+  },
+  "overrides": {
+    "effect": "^3.22.6",
+    "cross-spawn": "^7.1.2"
   }
 }
