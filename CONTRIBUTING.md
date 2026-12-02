@@ -44,7 +44,6 @@ tipo(escopo opcional): descrição no imperativo, em minúsculas
 | `chore`    | Configuração, dependências e manutenção   |
 | `ci`       | Pipeline de integração contínua           |
 
-
 ## Migrações do banco
 
 - Crie migrações com `npm run db:migrate -- --name descricao_curta`.
