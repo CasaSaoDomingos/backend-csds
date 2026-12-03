@@ -4,9 +4,10 @@ Valoriza o bom comportamento das crianças a partir das **estrelas** lançadas n
 (1 a 5, só para quem está PRESENTE). O ranking é **separado por turma**, para que crianças
 de idades muito diferentes não concorram entre si.
 
-> Esta é a **fatia A** da [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12):
-> o ranking **parcial**, calculado em tempo real. Os **fechamentos imutáveis** mensal e anual,
-> a reabertura (ADMIN) e o bloqueio de edição de estrelas em período fechado são a fatia B.
+> Entregue em duas fatias da [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12):
+> a **fatia A** é o ranking **parcial**, calculado em tempo real; a **fatia B** são os
+> **fechamentos imutáveis** mensal e anual, a reabertura (ADMIN) e o bloqueio de edição de
+> estrelas em período fechado.
 
 ## Rotas
 
@@ -14,6 +15,35 @@ de idades muito diferentes não concorram entre si.
   - Filtros (query): `ano` (padrão: ano atual), `mes` (1–12; ausente = ranking **anual**),
     `turmaId` (uma turma) e `limite` (tamanho do top por turma, padrão 10).
   - Campo `parcial`: `true` enquanto o período ainda não terminou — o resultado pode mudar.
+- **`POST` `/rankings/comportamento/fechamentos`** — fecha um período (coordenação e ADMIN).
+- **`GET` `/rankings/comportamento/fechamentos`** — lista os fechamentos (coordenação e ADMIN).
+- **`GET` `/rankings/comportamento/fechamentos/:id`** — detalha um fechamento (coordenação e ADMIN).
+- **`POST` `/rankings/comportamento/fechamentos/:id/reabertura`** — reabre um fechamento (**só ADMIN**).
+
+## Fechamentos
+
+Fechar um período tira a **fotografia oficial** do ranking: o **top 10 de cada turma** é
+congelado em um fechamento imutável, com a média, as avaliações e a taxa de presença de cada
+colocado no momento do fechamento. Depois disso o resultado não muda, mesmo que estrelas antigas
+sejam corrigidas.
+
+- Só se fecha um período **já terminado** (fim do mês ou do ano no fuso `America/Fortaleza`).
+- `ano` é obrigatório; `mes` ausente faz um fechamento **anual**, e presente (1–12), **mensal**.
+- Há no máximo **um fechamento ativo por período**: fechar de novo o mesmo período retorna `409`.
+- O fechamento **anual** exige que todos os meses do ano **com aulas avaliadas** já estejam
+  fechados; senão a API responde `409` listando os meses pendentes.
+- O mínimo de avaliações gravado é o do período (`RANKING_MIN_AVALIACOES_MES` ou `..._ANO`).
+
+## Reabertura e correção de estrelas
+
+- Enquanto existe um fechamento **ativo** cobrindo a data de uma sessão (o mensal do mês **ou** o
+  anual do ano), a chamada **recusa mudanças de estrelas** daquele período (`409`). Marcar
+  presença ou falta sem mexer nas estrelas continua permitido.
+- Só o **ADMIN** reabre um fechamento, informando um `motivo` (3–500 caracteres). A reabertura
+  retira a validade oficial e volta a liberar a correção das estrelas do período.
+- Um fechamento só pode ser reaberto **uma vez**. Para oficializar de novo, basta fechar o
+  período outra vez, gerando uma nova fotografia.
+- Fechar e reabrir ficam registrados na [auditoria](auditoria.md) (`FECHAR`, `REABRIR`).
 
 ## Cálculo
 

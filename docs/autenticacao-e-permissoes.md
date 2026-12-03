@@ -117,6 +117,9 @@ Legenda:
 | POST, PUT         | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord.                  |
 | GET               | `/auditoria`                                             | ADMIN                   |
 | GET               | `/rankings/comportamento`                                | todos (†)               |
+| POST, GET         | `/rankings/comportamento/fechamentos`                    | Coord.                  |
+| GET               | `/rankings/comportamento/fechamentos/:id`                | Coord.                  |
+| POST              | `/rankings/comportamento/fechamentos/:id/reabertura`     | ADMIN                   |
 
 ### Restrições adicionais (†)
 
