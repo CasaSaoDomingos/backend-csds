@@ -14,12 +14,13 @@ Cada documento descreve as regras e as rotas de um módulo. As permissões por p
 | Nutrição                         | [nutricao.md](nutricao.md)                                     | `/nutricao`                                                                       |
 | Relatórios e análise social      | [analise-social.md](analise-social.md)                         | `/relatorios`                                                                     |
 | Auditoria                        | [auditoria.md](auditoria.md)                                   | `/auditoria`                                                                      |
+| Ranking de comportamento         | [ranking-comportamento.md](ranking-comportamento.md)           | `/rankings`                                                                       |
 
 ## Planejado
 
-| Módulo                              | Issue                                                                        |
-| ----------------------------------- | ---------------------------------------------------------------------------- |
-| Ranking de comportamento, por turma | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
+| Módulo                                        | Issue                                                                        |
+| --------------------------------------------- | ---------------------------------------------------------------------------- |
+| Fechamentos e reabertura do ranking (fatia B) | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
 
 ## Fluxo da rotina
 
