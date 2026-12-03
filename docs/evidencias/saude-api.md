@@ -20,21 +20,21 @@ curl -i http://localhost:3000/health    # saúde da API + banco (SELECT 1)
 
 ## Versões da stack (instaladas)
 
-| Item       | Versão    |
-| ---------- | --------- |
-| Node.js    | 24.12.0   |
-| Express    | 5.3.0     |
-| TypeScript | 5.9.3     |
-| Prisma     | 7.10.1    |
+| Item       | Versão  |
+| ---------- | ------- |
+| Node.js    | 24.12.0 |
+| Express    | 5.3.0   |
+| TypeScript | 5.9.3   |
+| Prisma     | 7.10.1  |
 
 ## Resultados
 
-| Verificação                             | Comando                     | Esperado | Obtido |
-| --------------------------------------- | --------------------------- | -------- | ------ |
-| Typecheck sem erros                     | `npm run typecheck`         | exit 0   | exit 0 |
-| Saúde da API                            | `GET /`                     | 200      | 200    |
-| Saúde da API + banco (banco no ar)      | `GET /health`               | 200      | 200    |
-| Healthcheck reflete banco fora          | `GET /health` (banco caído) | 503      | 503    |
+| Verificação                        | Comando                     | Esperado | Obtido |
+| ---------------------------------- | --------------------------- | -------- | ------ |
+| Typecheck sem erros                | `npm run typecheck`         | exit 0   | exit 0 |
+| Saúde da API                       | `GET /`                     | 200      | 200    |
+| Saúde da API + banco (banco no ar) | `GET /health`               | 200      | 200    |
+| Healthcheck reflete banco fora     | `GET /health` (banco caído) | 503      | 503    |
 
 Respostas:
 
