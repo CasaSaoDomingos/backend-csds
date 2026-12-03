@@ -56,6 +56,8 @@ tags:
     description: Opções configuráveis da ficha cadastral.
   - name: Auditoria
     description: Registro imutável das ações do sistema, só para leitura do ADMIN.
+  - name: Rankings
+    description: Ranking de comportamento por turma, a partir das estrelas da chamada.
 paths:
   # ================================================================ Autenticação
   /auth/login:
@@ -2439,6 +2441,79 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
         "409": { $ref: "#/components/responses/Conflito" }
+
+  # ================================================================ Rankings
+  /rankings/comportamento:
+    get:
+      tags: [Rankings]
+      operationId: rankingComportamento
+      summary: Ranking de comportamento (parcial)
+      description: >-
+        Cálculo em tempo real das estrelas de comportamento, separado por turma. Sem `mes`,
+        devolve o ranking anual; com `mes`, o mensal. A média ignora presenças sem estrelas e
+        aulas canceladas, e cada avaliação conta para a turma da sessão. Empates dividem a mesma
+        posição, então a lista pode ter mais nomes que o limite. Coordenação e admin veem a lista
+        completa; o professor vê apenas o top 10 de cada turma.
+      x-perfis: [PROFESSOR, COORDENADOR, ADMIN]
+      parameters:
+        - {
+            name: ano,
+            in: query,
+            schema: { type: integer, minimum: 2000, maximum: 2100 },
+            description: "Ano do ranking. Padrão: ano atual.",
+          }
+        - {
+            name: mes,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 12 },
+            description: "Mês (1–12). Ausente = ranking anual.",
+          }
+        - { name: turmaId, in: query, schema: { type: string }, description: "Filtra uma única turma." }
+        - {
+            name: limite,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 50, default: 10 },
+            description: "Tamanho do top por turma. O professor é sempre limitado a 10.",
+          }
+      responses:
+        "200":
+          description: Ranking por turma.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tipo, ano, mes, parcial, limite, minimoAvaliacoes, turmas]
+                properties:
+                  tipo: { type: string, enum: [mensal, anual] }
+                  ano: { type: integer }
+                  mes: { type: [integer, "null"], description: "null no ranking anual." }
+                  parcial: { type: boolean, description: "true enquanto o período não terminou." }
+                  limite: { type: integer }
+                  minimoAvaliacoes: { type: integer, description: "Mínimo de avaliações para entrar na lista." }
+                  turmas:
+                    type: array
+                    items:
+                      type: object
+                      required: [turmaId, turma, ranking]
+                      properties:
+                        turmaId: { type: string }
+                        turma: { type: string }
+                        ranking:
+                          type: array
+                          items:
+                            type: object
+                            required: [posicao, criancaId, nome, media, avaliacoes, taxaPresenca]
+                            properties:
+                              posicao: { type: integer }
+                              criancaId: { type: string }
+                              nome: { type: string }
+                              media: { type: number, description: "Média de estrelas, com 2 casas." }
+                              avaliacoes: { type: integer }
+                              taxaPresenca:
+                                { type: [number, "null"], description: "% de presença no período. null sem chamadas." }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
 components:
   securitySchemes:
     bearerAuth:
