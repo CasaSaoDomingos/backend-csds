@@ -82,6 +82,9 @@ model Usuario {
   relatosContatados         RelatorioComportamento[] @relation("RelatoContatoPor")
   sessoes                   SessaoUsuario[]
 
+  fechamentosRankingCriados   FechamentoRanking[] @relation("FechamentoRankingCriadoPor")
+  fechamentosRankingReabertos FechamentoRanking[] @relation("FechamentoRankingReabertoPor")
+
   // Auditoria básica: quem criou a conta, quando foi criada/alterada e o último acesso.
   criadoPorId   String?
   criadoPor     Usuario?  @relation("UsuarioCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
@@ -134,6 +137,7 @@ model Turma {
   diasNaoLetivos     DiaNaoLetivo[]
   transferenciasDe   TransferenciaTurma[] @relation("TransferenciaDe")
   transferenciasPara TransferenciaTurma[] @relation("TransferenciaPara")
+  fechamentosRanking FechamentoRankingItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -235,6 +239,7 @@ model Crianca {
   transferenciasTurma   TransferenciaTurma[]
   historico             HistoricoAluno[]
   relatosComportamento  RelatorioComportamento[]
+  fechamentosRanking    FechamentoRankingItem[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -733,4 +738,58 @@ model Auditoria {
   @@index([usuarioId, createdAt])
   @@index([entidade, entidadeId])
   @@map("auditoria")
+}
+
+enum TipoFechamentoRanking {
+  MENSAL
+  ANUAL
+}
+
+// Fotografia imutável do ranking de comportamento de um período, por turma.
+// Fechar preserva o resultado oficial mesmo que estrelas mudem depois.
+// A reabertura (ADMIN) retira a validade oficial e libera a edição de estrelas.
+model FechamentoRanking {
+  id               String                @id @default(uuid())
+  tipo             TipoFechamentoRanking
+  ano              Int
+  mes              Int? // null no fechamento anual
+  minimoAvaliacoes Int // parâmetro usado no cálculo, guardado para transparência
+
+  criadoPorId String?
+  criadoPor   Usuario? @relation("FechamentoRankingCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now())
+
+  // Reabertura: some com a validade oficial e libera a correção de estrelas do período.
+  motivoReabertura String?   @db.Text
+  reabertoPorId    String?
+  reabertoPor      Usuario?  @relation("FechamentoRankingReabertoPor", fields: [reabertoPorId], references: [id], onDelete: SetNull)
+  reabertoEm       DateTime?
+
+  itens FechamentoRankingItem[]
+
+  @@index([ano, mes])
+  @@index([tipo, ano, mes])
+  @@map("fechamentos_ranking")
+}
+
+// Uma linha por criança colocada, por turma, dentro de um fechamento.
+model FechamentoRankingItem {
+  id String @id @default(uuid())
+
+  fechamentoId String
+  fechamento   FechamentoRanking @relation(fields: [fechamentoId], references: [id], onDelete: Cascade)
+
+  turmaId   String
+  turma     Turma  @relation(fields: [turmaId], references: [id], onDelete: Restrict)
+  turmaNome String // nome da turma na data do fechamento, para não mudar depois
+
+  posicao      Int
+  criancaId    String
+  crianca      Crianca @relation(fields: [criancaId], references: [id], onDelete: Restrict)
+  media        Float
+  avaliacoes   Int
+  taxaPresenca Float?
+
+  @@index([fechamentoId, turmaId, posicao])
+  @@map("fechamentos_ranking_itens")
 }

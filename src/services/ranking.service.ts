@@ -37,6 +37,13 @@ export interface RankingComportamento {
   turmas: TurmaRanking[]
 }
 
+export interface RankingParams {
+  ano: number
+  mes: number | null
+  turmaId?: string
+  limite: number
+}
+
 interface Acumulado {
   criancaId: string
   nome: string
@@ -58,17 +65,22 @@ const comparar = (a: Ordenavel, b: Ordenavel): number => {
 }
 
 export class RankingService {
-  // GET /rankings/comportamento: cálculo em tempo real, separado por turma.
-  // Sem `mes` => ranking anual; com `mes` => mensal.
+  // GET /rankings/comportamento: parseia a query e aplica a privacidade do professor.
   public async getRanking(query: Record<string, unknown>, actor: AuthUser): Promise<RankingComportamento> {
     const hoje = todayDateOnly()
     const ano = parseIntQuery(query.ano, "ano", 2000, 2100) ?? hoje.getUTCFullYear()
-    const mes = parseIntQuery(query.mes, "mes", 1, 12)
+    const mes = parseIntQuery(query.mes, "mes", 1, 12) ?? null
     const turmaId = parseStringQuery(query.turmaId, "turmaId", 36)
 
     const limiteSolicitado = parseIntQuery(query.limite, "limite", 1, LIMITE_MAXIMO) ?? LIMITE_PADRAO
     const limite = isCoordenacao(actor.role) ? limiteSolicitado : Math.min(limiteSolicitado, LIMITE_PROFESSOR)
 
+    return this.calcular({ ano, mes, turmaId, limite })
+  }
+
+  // Cálculo puro do ranking por turma, reutilizado pelo fechamento. Sem `mes` => anual.
+  public async calcular({ ano, mes, turmaId, limite }: RankingParams): Promise<RankingComportamento> {
+    const hoje = todayDateOnly()
     const inicio = new Date(Date.UTC(ano, (mes ?? 1) - 1, 1))
     const fim = mes ? new Date(Date.UTC(ano, mes, 0)) : new Date(Date.UTC(ano, 11, 31))
     const minimoAvaliacoes = mes ? env.rankingMinAvaliacoesMes : env.rankingMinAvaliacoesAno
