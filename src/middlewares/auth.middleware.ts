@@ -1,6 +1,6 @@
 import { NextFunction, Request, Response } from "express"
 import { prisma } from "../lib/prisma"
-import { verifyToken } from "../lib/jwt"
+import { TokenAcesso, verifyToken } from "../lib/jwt"
 import { definirUsuarioAutenticado } from "../lib/contexto"
 import { AppError } from "./error.middleware"
 
@@ -32,20 +32,27 @@ export const authenticateUser = async (
       throw new AppError("Formato de autorização inválido. Use 'Bearer <token>'.", 401)
     }
 
-    let userId: string
+    let acesso: TokenAcesso
     try {
-      userId = verifyToken(token)
+      acesso = verifyToken(token)
     } catch {
       throw new AppError("Token de autenticação inválido ou expirado.", 401)
     }
 
-    // Fonte da verdade é o banco: usuário desativado perde acesso na hora.
+    // Fonte da verdade é o banco: usuário desativado ou sessão encerrada (logout, troca de
+    // senha) perdem o acesso na hora, sem esperar o token expirar.
     const user = await prisma.usuario.findUnique({
-      where: { id: userId },
-      select: { id: true, email: true, role: true, ativo: true },
+      where: { id: acesso.usuarioId },
+      select: {
+        id: true,
+        email: true,
+        role: true,
+        ativo: true,
+        sessoes: { where: { familiaId: acesso.sessaoId, revogadaEm: null }, select: { id: true }, take: 1 },
+      },
     })
 
-    if (!user || !user.ativo) {
+    if (!user || !user.ativo || user.sessoes.length === 0) {
       throw new AppError("Token de autenticação inválido ou expirado.", 401)
     }
 

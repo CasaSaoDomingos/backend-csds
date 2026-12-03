@@ -1,6 +1,6 @@
 import bcrypt from "bcrypt"
 import { prisma } from "../lib/prisma"
-import { signToken } from "../lib/jwt"
+import { emitirCredenciais, hashRefreshToken, revogarFamilia } from "../lib/sessao"
 import { AppError } from "../middlewares/error.middleware"
 import { comAuditoria, registrarAuditoria } from "../lib/auditoria"
 
@@ -9,7 +9,21 @@ export interface LoginDTO {
   senha: string
 }
 
+export interface RefreshDTO {
+  refreshToken?: unknown
+}
+
 export const BCRYPT_COST = 12
+
+const sessaoInvalida = () => new AppError("Sessão inválida ou expirada. Entre novamente.", 401)
+
+const lerRefreshToken = (data: RefreshDTO): string => {
+  const token = data?.refreshToken
+  if (typeof token !== "string" || token.length === 0 || token.length > 512) {
+    throw new AppError("Informe o refreshToken.", 400)
+  }
+  return token
+}
 
 // Hash falso para gastar o mesmo tempo quando o e-mail não existe
 // (evita descobrir e-mails cadastrados medindo o tempo de resposta).
@@ -62,14 +76,87 @@ export class AuthService {
       throw new AppError("Usuário desativado.", 403)
     }
 
-    // Registra o último acesso e o login na auditoria.
-    await comAuditoria(
-      (tx) => tx.usuario.update({ where: { id: user.id }, data: { ultimoLoginEm: new Date() } }),
+    // Registra o último acesso, abre a sessão e grava o login na auditoria.
+    const credenciais = await comAuditoria(
+      async (tx) => {
+        await tx.usuario.update({ where: { id: user.id }, data: { ultimoLoginEm: new Date() } })
+        return emitirCredenciais(tx, user.id)
+      },
       () => ({ acao: "LOGIN", entidade: "usuario", entidadeId: user.id, usuarioId: user.id }),
     )
 
-    const { senhaHash, ...userSemSenha } = user
-    return { user: userSemSenha, token: signToken(user.id) }
+    const { senhaHash: _hash, ...userSemSenha } = user
+    return { user: userSemSenha, ...credenciais }
+  }
+
+  // Troca um refresh token válido por um novo par (rotação). O token usado deixa de valer.
+  // Reapresentar um token já usado indica roubo: a família inteira (aquele login) é revogada.
+  public async refresh(data: RefreshDTO) {
+    const sessao = await prisma.sessaoUsuario.findUnique({
+      where: { tokenHash: hashRefreshToken(lerRefreshToken(data)) },
+      select: {
+        id: true,
+        familiaId: true,
+        usuarioId: true,
+        expiraEm: true,
+        usadaEm: true,
+        revogadaEm: true,
+        usuario: { select: { ativo: true } },
+      },
+    })
+    if (!sessao || sessao.revogadaEm) throw sessaoInvalida()
+
+    if (sessao.usadaEm) {
+      await this.revogarPorReuso(sessao.familiaId, sessao.usuarioId)
+      throw sessaoInvalida()
+    }
+    if (sessao.expiraEm.getTime() <= Date.now()) throw sessaoInvalida()
+    if (!sessao.usuario.ativo) {
+      await revogarFamilia(prisma, sessao.familiaId)
+      throw sessaoInvalida()
+    }
+
+    const credenciais = await prisma.$transaction(async (tx) => {
+      // Só um pedido consegue usar o token, mesmo com duas renovações simultâneas.
+      const marcada = await tx.sessaoUsuario.updateMany({
+        where: { id: sessao.id, usadaEm: null, revogadaEm: null },
+        data: { usadaEm: new Date() },
+      })
+      if (marcada.count !== 1) return null
+      return emitirCredenciais(tx, sessao.usuarioId, sessao.familiaId)
+    })
+    if (!credenciais) {
+      await this.revogarPorReuso(sessao.familiaId, sessao.usuarioId)
+      throw sessaoInvalida()
+    }
+    return credenciais
+  }
+
+  // Encerra a sessão (a família do token). Responde igual, exista o token ou não.
+  public async logout(data: RefreshDTO): Promise<void> {
+    const sessao = await prisma.sessaoUsuario.findUnique({
+      where: { tokenHash: hashRefreshToken(lerRefreshToken(data)) },
+      select: { familiaId: true, usuarioId: true, revogadaEm: true },
+    })
+    if (!sessao || sessao.revogadaEm) return
+
+    await comAuditoria(
+      (tx) => revogarFamilia(tx, sessao.familiaId),
+      () => ({ acao: "LOGOUT", entidade: "usuario", entidadeId: sessao.usuarioId, usuarioId: sessao.usuarioId }),
+    )
+  }
+
+  private async revogarPorReuso(familiaId: string, usuarioId: string): Promise<void> {
+    await comAuditoria(
+      (tx) => revogarFamilia(tx, familiaId),
+      () => ({
+        acao: "TOKEN_REUTILIZADO",
+        entidade: "usuario",
+        entidadeId: usuarioId,
+        usuarioId,
+        descricao: "Um refresh token já usado foi reapresentado. As sessões deste login foram encerradas.",
+      }),
+    )
   }
 
   public async getProfile(userId: string) {

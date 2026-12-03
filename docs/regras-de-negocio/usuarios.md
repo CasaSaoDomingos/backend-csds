@@ -23,7 +23,9 @@ O primeiro administrador é criado por script. Veja a [configuração](../config
 
 | Método | Rota                    | Quem             | O que faz                                                                           |
 | ------ | ----------------------- | ---------------- | ----------------------------------------------------------------------------------- |
-| POST   | `/auth/login`           | público          | Login, que devolve `{ user, token }`                                                |
+| POST   | `/auth/login`           | público          | Login, que devolve `{ user, token, refreshToken, refreshTokenExpiraEm }`            |
+| POST   | `/auth/refresh`         | público          | `{ refreshToken }`. Renova a sessão e troca o refresh token                         |
+| POST   | `/auth/logout`          | público          | `{ refreshToken }`. Encerra a sessão                                                |
 | GET    | `/auth/me`              | todos            | Perfil do usuário autenticado                                                       |
 | GET    | `/usuarios`             | ADMIN            | Lista de usuários                                                                   |
 | GET    | `/usuarios/professores` | Coord.           | Professores ativos, com contato, em ordem alfabética                                |

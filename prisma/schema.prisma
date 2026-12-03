@@ -44,6 +44,13 @@ enum StatusPresenca {
   FALTOU
 }
 
+// Andamento do relato de comportamento: a coordenação lê e depois registra o contato com a família.
+enum StatusRelatorioComportamento {
+  NOVO
+  LIDO
+  CONTATO_REALIZADO
+}
+
 // Usuários e autenticação
 
 // role: "PROFESSOR" | "COORDENADOR" | "ADMIN"
@@ -57,19 +64,23 @@ model Usuario {
   role      String  @default("PROFESSOR") @db.VarChar(20)
   ativo     Boolean @default(true)
 
-  horariosProfessor         HorarioProfessor[]    @relation("HorarioProfessorVinculo")
-  sessoesProfessor          SessaoProfessor[]     @relation("SessaoProfessorVinculo")
-  sessoesCriadas            SessaoOficina[]       @relation("SessaoCriadaPor")
-  sessoesAlteradas          SessaoOficina[]       @relation("SessaoAlteradaPor")
-  auditorias                Auditoria[]           @relation("AuditoriaUsuario")
-  presencasRegistradas      Presenca[]            @relation("PresencaRegistradaPor")
-  justificativasRegistradas Justificativa[]       @relation("JustificativaRegistradaPor")
-  justificativasAvaliadas   Justificativa[]       @relation("JustificativaAvaliadaPor")
-  registrosAula             RegistroAula[]        @relation("RegistroAulaProfessor")
-  registrosNutricionais     RegistroNutricional[] @relation("RegistroNutricionalRegistradoPor")
-  matriculasAlteradas       MatriculaOficina[]    @relation("MatriculaAlteradaPor")
-  alertasResolvidos         AlertaNutricional[]   @relation("AlertaResolvidoPor")
-  transferenciasTurma       TransferenciaTurma[]  @relation("TransferenciaAlteradaPor")
+  horariosProfessor         HorarioProfessor[]       @relation("HorarioProfessorVinculo")
+  sessoesProfessor          SessaoProfessor[]        @relation("SessaoProfessorVinculo")
+  sessoesCriadas            SessaoOficina[]          @relation("SessaoCriadaPor")
+  sessoesAlteradas          SessaoOficina[]          @relation("SessaoAlteradaPor")
+  auditorias                Auditoria[]              @relation("AuditoriaUsuario")
+  presencasRegistradas      Presenca[]               @relation("PresencaRegistradaPor")
+  justificativasRegistradas Justificativa[]          @relation("JustificativaRegistradaPor")
+  justificativasAvaliadas   Justificativa[]          @relation("JustificativaAvaliadaPor")
+  registrosAula             RegistroAula[]           @relation("RegistroAulaProfessor")
+  registrosNutricionais     RegistroNutricional[]    @relation("RegistroNutricionalRegistradoPor")
+  matriculasAlteradas       MatriculaOficina[]       @relation("MatriculaAlteradaPor")
+  alertasResolvidos         AlertaNutricional[]      @relation("AlertaResolvidoPor")
+  transferenciasTurma       TransferenciaTurma[]     @relation("TransferenciaAlteradaPor")
+  relatosEscritos           RelatorioComportamento[] @relation("RelatoProfessor")
+  relatosLidos              RelatorioComportamento[] @relation("RelatoLidoPor")
+  relatosContatados         RelatorioComportamento[] @relation("RelatoContatoPor")
+  sessoes                   SessaoUsuario[]
 
   // Auditoria básica: quem criou a conta, quando foi criada/alterada e o último acesso.
   criadoPorId   String?
@@ -86,6 +97,27 @@ model Usuario {
 
   @@index([role])
   @@map("usuarios")
+}
+
+// Sessão de login: guarda só o hash do refresh token. Cada renovação cria uma linha nova
+// da mesma família (um login) e marca a anterior como usada. Reusar um token já usado
+// revoga a família inteira. Revogar = logout, troca de senha ou desativação do usuário.
+model SessaoUsuario {
+  id         String    @id @default(uuid())
+  familiaId  String    @db.VarChar(36)
+  tokenHash  String    @unique @db.VarChar(64) // SHA-256 em hexadecimal
+  expiraEm   DateTime
+  usadaEm    DateTime?
+  revogadaEm DateTime?
+
+  usuarioId String
+  usuario   Usuario @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@index([familiaId])
+  @@index([usuarioId, revogadaEm])
+  @@map("sessoes_usuario")
 }
 
 // Turmas, crianças e responsáveis
@@ -202,6 +234,7 @@ model Crianca {
   alertasNutricionais   AlertaNutricional[]
   transferenciasTurma   TransferenciaTurma[]
   historico             HistoricoAluno[]
+  relatosComportamento  RelatorioComportamento[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -490,6 +523,7 @@ model SessaoOficina {
   professores SessaoProfessor[]
   presencas   Presenca[]
   registros   RegistroAula[]
+  relatos     RelatorioComportamento[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -601,6 +635,42 @@ model RegistroAula {
   @@index([professorId])
   @@index([sessaoId])
   @@map("registros_aula")
+}
+
+// Relato de comportamento escrito pelo professor durante a aula. O texto e os vínculos
+// são imutáveis (trigger no banco); a coordenação só muda o andamento e a própria observação.
+// Não há edição nem exclusão pela API.
+model RelatorioComportamento {
+  id                    String                       @id @default(uuid())
+  texto                 String                       @db.Text
+  status                StatusRelatorioComportamento @default(NOVO)
+  observacaoCoordenacao String?                      @db.Text
+
+  criancaId String
+  crianca   Crianca @relation(fields: [criancaId], references: [id], onDelete: Restrict)
+
+  sessaoId String
+  sessao   SessaoOficina @relation(fields: [sessaoId], references: [id], onDelete: Restrict)
+
+  // Autor do relato: o professor escalado (ou alguém da coordenação).
+  professorId String
+  professor   Usuario @relation("RelatoProfessor", fields: [professorId], references: [id], onDelete: Restrict)
+
+  lidoPorId String?
+  lidoPor   Usuario?  @relation("RelatoLidoPor", fields: [lidoPorId], references: [id], onDelete: SetNull)
+  lidoEm    DateTime?
+
+  contatoPorId String?
+  contatoPor   Usuario?  @relation("RelatoContatoPor", fields: [contatoPorId], references: [id], onDelete: SetNull)
+  contatoEm    DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([status, createdAt])
+  @@index([criancaId, createdAt])
+  @@index([professorId, createdAt])
+  @@index([sessaoId])
+  @@map("relatorios_comportamento")
 }
 
 // Saúde / nutrição (COORDENADOR e ADMIN)

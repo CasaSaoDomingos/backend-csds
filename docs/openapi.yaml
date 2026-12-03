@@ -5,7 +5,8 @@ info:
   description: |
     API do sistema de gestão da Casa São Domingos Sávio.
 
-    - Autenticação: `Authorization: Bearer <token>`, obtido em `POST /auth/login`.
+    - Autenticação: `Authorization: Bearer <token>`, obtido em `POST /auth/login`. O token de acesso é curto
+      (padrão de 15 minutos). Para continuar conectado, troque o `refreshToken` em `POST /auth/refresh`.
     - Perfis: `ADMIN`, `COORDENADOR` e `PROFESSOR`. O campo `x-perfis` de cada operação indica quem pode usá-la.
       "Coord." nos textos significa `COORDENADOR` e `ADMIN`.
     - Erros: sempre `{ "status": "error", "message": "..." }`.
@@ -45,6 +46,8 @@ tags:
     description: Justificativas de falta e sua avaliação.
   - name: Registros de aula
     description: Notas e observações pedagógicas.
+  - name: Relatos de comportamento
+    description: Relatos imutáveis do professor e o contato da coordenação com a família.
   - name: Nutrição
     description: Medições e alertas nutricionais.
   - name: Relatórios
@@ -79,12 +82,13 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [message, user, token]
-                properties:
-                  message: { type: string }
-                  user: { $ref: "#/components/schemas/UsuarioLogin" }
-                  token: { type: string }
+                allOf:
+                  - type: object
+                    required: [message, user]
+                    properties:
+                      message: { type: string }
+                      user: { $ref: "#/components/schemas/UsuarioLogin" }
+                  - $ref: "#/components/schemas/Credenciais"
         "400": { $ref: "#/components/responses/ErroValidacao" }
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "403":
@@ -92,6 +96,72 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erro" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+  /auth/refresh:
+    post:
+      tags: [Autenticação]
+      operationId: renovarSessao
+      summary: Renovar a sessão
+      description: |
+        Troca o refresh token por um novo par (rotação): o token enviado deixa de valer. Reenviar um token já
+        usado encerra todas as sessões daquele login. O frontend não deve renovar duas vezes em paralelo.
+        Limite de 30 pedidos a cada 15 minutos por IP, junto com o logout.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "200":
+          description: Sessão renovada.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - type: object
+                    required: [message]
+                    properties:
+                      message: { type: string }
+                  - $ref: "#/components/schemas/Credenciais"
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+  /auth/logout:
+    post:
+      tags: [Autenticação]
+      operationId: sair
+      summary: Sair do sistema
+      description: |
+        Encerra a sessão do refresh token: ele e os tokens de acesso daquele login deixam de valer na hora.
+        Responde 200 mesmo para um token desconhecido ou já encerrado.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [refreshToken]
+              properties:
+                refreshToken: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
         "429":
           description: Muitas tentativas.
           content:
@@ -2048,6 +2118,149 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
 
+  # ================================================================ Relatos de comportamento
+  /relatorios-comportamento:
+    get:
+      tags: [Relatos de comportamento]
+      operationId: listarRelatos
+      summary: Listar relatos de comportamento
+      description: |
+        Mais recentes primeiro. `de` e `ate` filtram pela data da aula. O professor vê apenas os próprios
+        relatos, sem a observação da coordenação.
+      x-perfis: [todos]
+      parameters:
+        - { name: status, in: query, schema: { $ref: "#/components/schemas/StatusRelatorioComportamento" } }
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: professorId, in: query, description: Ignorado para o professor., schema: { type: string } }
+        - { name: sessaoId, in: query, schema: { type: string } }
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de relatos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/RelatorioComportamento" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+    post:
+      tags: [Relatos de comportamento]
+      operationId: criarRelato
+      summary: Registrar um relato de comportamento
+      description: |
+        A criança precisa estar na lista da sessão (chamada aberta) e a sessão não pode estar cancelada.
+        Depois de criado, o relato não pode ser editado nem apagado.
+      x-perfis: [professor escalado, COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId, sessaoId, texto]
+              properties:
+                criancaId: { type: string }
+                sessaoId: { type: string }
+                texto: { type: string, minLength: 10, maxLength: 2000 }
+      responses:
+        "201":
+          description: Relato registrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, relato]
+                properties:
+                  message: { type: string }
+                  relato: { $ref: "#/components/schemas/RelatorioComportamento" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /relatorios-comportamento/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Relatos de comportamento]
+      operationId: detalharRelato
+      summary: Detalhe do relato
+      description: |
+        Não muda o status (use `POST /leitura`). A coordenação recebe também `contatosResponsaveis`:
+        o responsável principal e os contatos de emergência, com telefone.
+      x-perfis: [autor, COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Relato.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/RelatorioComportamentoDetalhe" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /relatorios-comportamento/{id}/leitura:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Relatos de comportamento]
+      operationId: registrarLeituraRelato
+      summary: Marcar como lido
+      description: De NOVO para LIDO. Em um relato já lido ou com contato, não altera nada.
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Leitura registrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, relato]
+                properties:
+                  message: { type: string }
+                  relato: { $ref: "#/components/schemas/RelatorioComportamento" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /relatorios-comportamento/{id}/contato:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Relatos de comportamento]
+      operationId: registrarContatoRelato
+      summary: Registrar o contato com a família
+      description: |
+        Muda o status para CONTATO_REALIZADO e, na mesma transação, cria um registro automático
+        "Acompanhamento social" no histórico da criança. O contato só pode ser registrado uma vez (409).
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [observacao]
+              properties:
+                observacao: { type: string, minLength: 5, maxLength: 2000 }
+      responses:
+        "200":
+          description: Contato registrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, relato]
+                properties:
+                  message: { type: string }
+                  relato: { $ref: "#/components/schemas/RelatorioComportamento" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+
   # ================================================================ Auditoria
   /auditoria:
     get:
@@ -2364,6 +2577,9 @@ components:
     NivelVulnerabilidade:
       type: string
       enum: [BAIXA, MEDIA, ALTA]
+    StatusRelatorioComportamento:
+      type: string
+      enum: [NOVO, LIDO, CONTATO_REALIZADO]
 
     AcaoAuditoria:
       type: string
@@ -2382,8 +2598,12 @@ components:
           ABRIR_CHAMADA,
           REGISTRAR_PRESENCA,
           AVALIAR,
+          REGISTRAR_LEITURA,
+          REGISTRAR_CONTATO,
           LOGIN,
           LOGIN_FALHOU,
+          LOGOUT,
+          TOKEN_REUTILIZADO,
         ]
     EntidadeAuditoria:
       type: string
@@ -2405,6 +2625,7 @@ components:
           registro_nutricional,
           alerta_nutricional,
           historico,
+          relatorio_comportamento,
           escolaridade,
           tipo_moradia,
         ]
@@ -2480,6 +2701,13 @@ components:
         nome: { type: string }
         email: { type: string, format: email }
         telefone: { type: [string, "null"], description: "Somente dígitos, com DDD." }
+    Credenciais:
+      type: object
+      required: [token, refreshToken, refreshTokenExpiraEm]
+      properties:
+        token: { type: string, description: "Token de acesso (JWT), válido por JWT_EXPIRES_IN (padrão de 15 minutos)." }
+        refreshToken: { type: string, description: Usado uma única vez em `POST /auth/refresh`. }
+        refreshTokenExpiraEm: { $ref: "#/components/schemas/DataHora" }
     UsuarioLogin:
       description: Usuário devolvido no login (sem o hash da senha).
       type: object
@@ -3098,6 +3326,50 @@ components:
                 oficina: { $ref: "#/components/schemas/Ref" }
                 turma: { $ref: "#/components/schemas/Ref" }
 
+    # ---------------------------------------------------------------- Relatos de comportamento
+    RelatorioComportamento:
+      type: object
+      description: "`observacaoCoordenacao` não é devolvida ao professor."
+      required: [id, texto, status, lidoEm, contatoEm, createdAt, crianca, professor, lidoPor, contatoPor, sessao]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        texto: { type: string }
+        status: { $ref: "#/components/schemas/StatusRelatorioComportamento" }
+        observacaoCoordenacao: { type: [string, "null"] }
+        lidoEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        contatoEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        crianca: { $ref: "#/components/schemas/Ref" }
+        professor: { $ref: "#/components/schemas/Ref" }
+        lidoPor: { $ref: "#/components/schemas/RefOpcional" }
+        contatoPor: { $ref: "#/components/schemas/RefOpcional" }
+        sessao:
+          type: object
+          required: [id, data, oficina, turma]
+          properties:
+            id: { $ref: "#/components/schemas/Uuid" }
+            data: { $ref: "#/components/schemas/Data" }
+            oficina: { $ref: "#/components/schemas/Ref" }
+            turma: { $ref: "#/components/schemas/Ref" }
+    RelatorioComportamentoDetalhe:
+      allOf:
+        - $ref: "#/components/schemas/RelatorioComportamento"
+        - type: object
+          properties:
+            contatosResponsaveis:
+              description: Só para a coordenação. Responsável principal e contatos de emergência.
+              type: array
+              items:
+                type: object
+                required: [id, nome, celular, parentesco, principal, contatoEmergencia]
+                properties:
+                  id: { $ref: "#/components/schemas/Uuid" }
+                  nome: { type: string }
+                  celular: { type: string }
+                  parentesco: { $ref: "#/components/schemas/Parentesco" }
+                  principal: { type: boolean }
+                  contatoEmergencia: { type: boolean }
+
     # ---------------------------------------------------------------- Acompanhamento
     RegistroAula:
       type: object
@@ -3204,10 +3476,11 @@ components:
             sessoesSemProfessorProximos30Dias: { type: integer }
         pendencias:
           type: object
-          required: [justificativasPendentes, alertasNutricionaisAbertos]
+          required: [justificativasPendentes, alertasNutricionaisAbertos, relatosComportamentoNovos]
           properties:
             justificativasPendentes: { type: integer }
             alertasNutricionaisAbertos: { type: integer }
+            relatosComportamentoNovos: { type: integer, description: Relatos de comportamento ainda não lidos. }
         frequenciaMes:
           type: object
           required: [periodo, presentes, faltas, pendentes, taxaPresenca]
@@ -3370,6 +3643,7 @@ components:
         - frequenciaTotal
         - ultimasChamadas
         - comportamento
+        - relatoriosComportamento
         - vulnerabilidade
         - registrosAula
         - nutricao
@@ -3437,6 +3711,27 @@ components:
           properties:
             mes: { $ref: "#/components/schemas/MediaEstrelas" }
             ano: { $ref: "#/components/schemas/MediaEstrelas" }
+        relatoriosComportamento:
+          description: Os 10 relatos de comportamento mais recentes.
+          type: array
+          items:
+            type: object
+            required: [id, texto, status, observacaoCoordenacao, contatoEm, createdAt, professor, sessao]
+            properties:
+              id: { $ref: "#/components/schemas/Uuid" }
+              texto: { type: string }
+              status: { $ref: "#/components/schemas/StatusRelatorioComportamento" }
+              observacaoCoordenacao: { type: [string, "null"] }
+              contatoEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+              createdAt: { $ref: "#/components/schemas/DataHora" }
+              professor: { $ref: "#/components/schemas/Ref" }
+              sessao:
+                type: object
+                required: [id, data, oficina]
+                properties:
+                  id: { $ref: "#/components/schemas/Uuid" }
+                  data: { $ref: "#/components/schemas/Data" }
+                  oficina: { $ref: "#/components/schemas/Ref" }
         vulnerabilidade: { $ref: "#/components/schemas/Vulnerabilidade" }
         registrosAula:
           type: array

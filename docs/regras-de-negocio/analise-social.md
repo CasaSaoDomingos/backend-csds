@@ -15,11 +15,11 @@ Todos os números são **calculados a cada requisição**, direto do banco, sem 
 
 `GET /relatorios/dashboard` muda de acordo com o perfil:
 
-| Perfil        | Conteúdo                                                                                                                                     |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| Professor     | Sessões de hoje, próximos 7 dias e chamadas pendentes dos últimos 30 dias, sempre das próprias sessões                                       |
-| Coordenação   | Totais, aulas de hoje, chamadas pendentes, sessões sem professor, justificativas pendentes, alertas nutricionais abertos e frequência do mês |
-| Administrador | O mesmo da coordenação, mais usuários ativos e inativos por perfil                                                                           |
+| Perfil        | Conteúdo                                                                                                                                                                     |
+| ------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Professor     | Sessões de hoje, próximos 7 dias e chamadas pendentes dos últimos 30 dias, sempre das próprias sessões                                                                       |
+| Coordenação   | Totais, aulas de hoje, chamadas pendentes, sessões sem professor, justificativas pendentes, alertas nutricionais abertos, relatos de comportamento novos e frequência do mês |
+| Administrador | O mesmo da coordenação, mais usuários ativos e inativos por perfil                                                                                                           |
 
 ## Dashboard de análise social
 
@@ -81,6 +81,7 @@ Todos os números são **calculados a cada requisição**, direto do banco, sem 
 - **frequência por oficina** e **frequência total** no período, cada uma com `frequenciaBaixa` (taxa abaixo de 75%). Sem chamada, não há alerta;
 - **últimas 10 chamadas** já feitas (sem pendentes e sem aulas canceladas): data, oficina, status, estrelas e se a falta foi justificada;
 - **comportamento:** média das estrelas no mês atual e no ano atual, com o número de avaliações. Presenças sem estrelas não entram;
+- os 10 **relatos de comportamento** mais recentes, com o andamento e a observação da coordenação;
 - **índice de vulnerabilidade**, com os pontos, o nível e cada critério;
 - os 20 registros de aula mais recentes;
 - as últimas 5 medições;
@@ -88,4 +89,4 @@ Todos os números são **calculados a cada requisição**, direto do banco, sem 
 
 Tudo sai de um número fixo de consultas, sem uma consulta por oficina.
 
-Ainda faltam os relatos de comportamento ([backend-csds#11](https://github.com/CasaSaoDomingos/backend-csds/issues/11)) e as colocações nos rankings fechados ([backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12)).
+Ainda faltam as colocações nos rankings fechados ([backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12)).

@@ -58,12 +58,24 @@ beforeAll(async () => {
 
 describe("contrato OpenAPI: todas as rotas", () => {
   it("autenticação e usuários", async () => {
-    await chamar("POST", "/auth/login", {
+    const entrada = await chamar("POST", "/auth/login", {
       auth: null,
       body: { email: coordenador.usuario.email, senha: SENHA_PADRAO },
       status: 200,
     })
     await chamar("POST", "/auth/login", { auth: null, body: { email: "x@y.org", senha: "errada" }, status: 401 })
+    const renovada = await chamar("POST", "/auth/refresh", {
+      auth: null,
+      body: { refreshToken: entrada.body.refreshToken },
+      status: 200,
+    })
+    await chamar("POST", "/auth/refresh", { auth: null, body: { refreshToken: "invalido" }, status: 401 })
+    await chamar("POST", "/auth/refresh", { auth: null, body: {}, status: 400 })
+    await chamar("POST", "/auth/logout", {
+      auth: null,
+      body: { refreshToken: renovada.body.refreshToken },
+      status: 200,
+    })
     await chamar("GET", "/auth/me", { status: 200 })
     await chamar("GET", "/auth/me", { auth: null, status: 401 })
 
@@ -364,6 +376,29 @@ describe("contrato OpenAPI: todas as rotas", () => {
     await chamar("GET", "/registros-aula/{id}", { params: r, status: 200 })
     await chamar("PUT", "/registros-aula/{id}", { auth: professor, params: r, body: { nota: 9 }, status: 200 })
     await chamar("DELETE", "/registros-aula/{id}", { params: r, status: 200 })
+
+    const relato = await chamar("POST", "/relatorios-comportamento", {
+      auth: professor,
+      body: { criancaId: ids.crianca, sessaoId: ids.sessao, texto: "Ajudou os colegas a guardar o material." },
+      status: 201,
+    })
+    const rel = { id: relato.body.relato.id }
+    await chamar("GET", "/relatorios-comportamento", { auth: professor, status: 200 })
+    await chamar("GET", "/relatorios-comportamento", { query: "status=NOVO", status: 200 })
+    await chamar("GET", "/relatorios-comportamento/{id}", { auth: professor, params: rel, status: 200 })
+    await chamar("GET", "/relatorios-comportamento/{id}", { params: rel, status: 200 })
+    await chamar("POST", "/relatorios-comportamento/{id}/leitura", { params: rel, status: 200 })
+    await chamar("POST", "/relatorios-comportamento/{id}/leitura", { auth: professor, params: rel, status: 403 })
+    await chamar("POST", "/relatorios-comportamento/{id}/contato", {
+      params: rel,
+      body: { observacao: "Elogio repassado à família por telefone." },
+      status: 200,
+    })
+    await chamar("POST", "/relatorios-comportamento/{id}/contato", {
+      params: rel,
+      body: { observacao: "De novo." },
+      status: 409,
+    })
   })
 
   it("nutrição e relatórios", async () => {

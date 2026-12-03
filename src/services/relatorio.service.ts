@@ -162,7 +162,7 @@ export class RelatorioService {
         _count: { comportamento: true },
       })
 
-    const [frequenciaPorOficina, registrosAula, medidas, alertasAbertos, chamadas, estrelasMes, estrelasAno] =
+    const [frequenciaPorOficina, registrosAula, medidas, alertasAbertos, chamadas, estrelasMes, estrelasAno, relatos] =
       await Promise.all([
         this.calcularFrequencia(periodo, "oficina", { criancaId: id }),
         prisma.registroAula.findMany({
@@ -205,6 +205,22 @@ export class RelatorioService {
         }),
         mediaEstrelas(mes),
         mediaEstrelas(ano),
+        // Relatos de comportamento mais recentes (a rota é só da coordenação).
+        prisma.relatorioComportamento.findMany({
+          where: { criancaId: id },
+          select: {
+            id: true,
+            texto: true,
+            status: true,
+            observacaoCoordenacao: true,
+            contatoEm: true,
+            createdAt: true,
+            professor: { select: { id: true, nome: true } },
+            sessao: { select: { id: true, data: true, oficina: { select: { id: true, nome: true } } } },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 10,
+        }),
       ])
 
     const totais = frequenciaPorOficina.reduce(
@@ -241,6 +257,7 @@ export class RelatorioService {
         faltaJustificada: chamada.status === "FALTOU" && chamada.justificativa?.status === "APROVADA",
       })),
       comportamento: { mes: media(estrelasMes), ano: media(estrelasAno) },
+      relatoriosComportamento: relatos,
       vulnerabilidade,
       registrosAula: registrosAula.map((registro) => ({
         ...registro,
@@ -375,6 +392,7 @@ export class RelatorioService {
       sessoesSemProfessor,
       justificativasPendentes,
       alertasNutricionaisAbertos,
+      relatosNovos,
       frequenciaMes,
     ] = await Promise.all([
       prisma.crianca.count({ where: { ativo: true } }),
@@ -391,6 +409,7 @@ export class RelatorioService {
       }),
       prisma.justificativa.count({ where: { status: "PENDENTE" } }),
       prisma.alertaNutricional.count({ where: { resolvido: false } }),
+      prisma.relatorioComportamento.count({ where: { status: "NOVO" } }),
       prisma.presenca.groupBy({
         by: ["status"],
         where: { sessao: { data: { gte: mes.de, lte: mes.ate }, status: { not: "CANCELADA" } } },
@@ -407,7 +426,7 @@ export class RelatorioService {
       hoje: toDateString(hoje),
       totais: { criancasAtivas, criancasSemTurma, turmasAtivas, oficinasAtivas, professoresAtivos },
       aulas: { sessoesHoje, chamadasPendentes, sessoesSemProfessorProximos30Dias: sessoesSemProfessor },
-      pendencias: { justificativasPendentes, alertasNutricionaisAbertos },
+      pendencias: { justificativasPendentes, alertasNutricionaisAbertos, relatosComportamentoNovos: relatosNovos },
       frequenciaMes: {
         periodo: { de: toDateString(mes.de), ate: toDateString(mes.ate) },
         presentes,

@@ -39,6 +39,9 @@ erDiagram
   Oficina ||--o{ RegistroAula : "oficina"
   SessaoOficina |o--o{ RegistroAula : "sessao"
   Usuario |o--o{ RegistroAula : "professor"
+  Crianca ||--o{ RelatorioComportamento : "crianca"
+  SessaoOficina ||--o{ RelatorioComportamento : "sessao"
+  Usuario ||--o{ RelatorioComportamento : "professor"
   Crianca ||--o{ RegistroNutricional : "crianca"
   Crianca ||--o{ AlertaNutricional : "crianca"
 ```
@@ -62,8 +65,10 @@ erDiagram
 | `Presenca`                                          | `presencas`                                                | Uma linha por criança e por sessão: a lista de chamada.                                               |
 | `Justificativa`                                     | `justificativas`                                           | Justificativa de uma falta, no máximo uma por presença.                                               |
 | `RegistroAula`                                      | `registros_aula`                                           | Nota opcional de 0 a 10 e observação pedagógica.                                                      |
+| `RelatorioComportamento`                            | `relatorios_comportamento`                                 | Relato **imutável** do professor (gatilho no banco) e o contato da coordenação com a família.         |
 | `RegistroNutricional` e `AlertaNutricional`         | `registros_nutricionais`, `alertas_nutricionais`           | Peso, altura e alertas nutricionais.                                                                  |
 | `Auditoria`                                         | `auditoria`                                                | Registro **imutável** das ações (gatilho no banco). Veja [auditoria](regras-de-negocio/auditoria.md). |
+| `SessaoUsuario`                                     | `sessoes_usuario`                                          | Hash dos refresh tokens de cada login. Veja o [ADR 0008](adr/0008-sessoes-com-refresh-token.md).      |
 
 ## Regras de exclusão
 
@@ -92,6 +97,7 @@ Campos que registram quem fez cada ação:
 | `Presenca`                               | `registradaPor`, `registradaEm`              |
 | `Justificativa`                          | `registradaPor`, `avaliadaPor`, `avaliadaEm` |
 | `RegistroNutricional`                    | `registradoPor`                              |
+| `RelatorioComportamento`                 | `professor`, `lidoPor`, `contatoPor`         |
 | `AlertaNutricional`                      | `resolvidoPor`, `resolvidoEm`                |
 
 Uma auditoria completa, com o que mudou em cada ação, está planejada em [backend-csds#7](https://github.com/CasaSaoDomingos/backend-csds/issues/7).

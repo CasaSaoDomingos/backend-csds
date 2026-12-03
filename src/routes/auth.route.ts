@@ -15,8 +15,20 @@ const loginLimiter = rateLimit({
   message: { status: "error", message: "Muitas tentativas. Tente novamente mais tarde." },
 })
 
+// Renovação e logout: 30 pedidos / 15 min por IP. O frontend renova a cada ~15 minutos.
+const refreshLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { status: "error", message: "Muitas tentativas. Tente novamente mais tarde." },
+})
+
 // Cadastro público removido: contas são criadas por um ADMIN (POST /usuarios).
 authRoutes.post("/login", loginLimiter, (req, res, next) => authController.login(req, res, next))
+// Sem token de acesso: valem pelo refresh token do corpo (o de acesso pode já ter expirado).
+authRoutes.post("/refresh", refreshLimiter, (req, res, next) => authController.refresh(req, res, next))
+authRoutes.post("/logout", refreshLimiter, (req, res, next) => authController.logout(req, res, next))
 authRoutes.get("/me", authenticateUser, (req, res, next) => authController.me(req, res, next))
 
 export default authRoutes
