@@ -116,6 +116,10 @@ Legenda:
 | POST, PUT         | `/dominios/escolaridades`, `/dominios/escolaridades/:id` | Coord.                  |
 | POST, PUT         | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord.                  |
 | GET               | `/auditoria`                                             | ADMIN                   |
+| GET               | `/rankings/comportamento`                                | todos (†)               |
+| POST, GET         | `/rankings/comportamento/fechamentos`                    | Coord.                  |
+| GET               | `/rankings/comportamento/fechamentos/:id`                | Coord.                  |
+| POST              | `/rankings/comportamento/fechamentos/:id/reabertura`     | ADMIN                   |
 
 ### Restrições adicionais (†)
 
@@ -133,5 +137,6 @@ Legenda:
   - o professor registra apenas em sessões em que está escalado, para crianças da lista;
   - o professor vê apenas os próprios relatos, sem a observação da coordenação e sem os telefones dos responsáveis.
 - **`/relatorios/dashboard`:** o conteúdo muda conforme o perfil. Veja [relatórios](regras-de-negocio/analise-social.md#painel-inicial).
+- **`/rankings/comportamento`:** o professor vê apenas o top 10 de cada turma; a coordenação e o ADMIN veem a lista completa.
 
 > **A matriz é verificada pelos testes.** [`tests/integration/permissoes.test.ts`](../tests/integration/permissoes.test.ts) confere as rotas mais sensíveis para os três perfis. Ao mudar uma permissão, atualize esta tabela e o teste no mesmo PR.

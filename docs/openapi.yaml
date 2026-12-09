@@ -56,6 +56,8 @@ tags:
     description: Opções configuráveis da ficha cadastral.
   - name: Auditoria
     description: Registro imutável das ações do sistema, só para leitura do ADMIN.
+  - name: Rankings
+    description: Ranking de comportamento por turma, a partir das estrelas da chamada.
 paths:
   # ================================================================ Autenticação
   /auth/login:
@@ -2439,6 +2441,192 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
         "409": { $ref: "#/components/responses/Conflito" }
+
+  # ================================================================ Rankings
+  /rankings/comportamento:
+    get:
+      tags: [Rankings]
+      operationId: rankingComportamento
+      summary: Ranking de comportamento (parcial)
+      description: >-
+        Cálculo em tempo real das estrelas de comportamento, separado por turma. Sem `mes`,
+        devolve o ranking anual; com `mes`, o mensal. A média ignora presenças sem estrelas e
+        aulas canceladas, e cada avaliação conta para a turma da sessão. Empates dividem a mesma
+        posição, então a lista pode ter mais nomes que o limite. Coordenação e admin veem a lista
+        completa; o professor vê apenas o top 10 de cada turma.
+      x-perfis: [PROFESSOR, COORDENADOR, ADMIN]
+      parameters:
+        - {
+            name: ano,
+            in: query,
+            schema: { type: integer, minimum: 2000, maximum: 2100 },
+            description: "Ano do ranking. Padrão: ano atual.",
+          }
+        - {
+            name: mes,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 12 },
+            description: "Mês (1–12). Ausente = ranking anual.",
+          }
+        - { name: turmaId, in: query, schema: { type: string }, description: "Filtra uma única turma." }
+        - {
+            name: limite,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 50, default: 10 },
+            description: "Tamanho do top por turma. O professor é sempre limitado a 10.",
+          }
+      responses:
+        "200":
+          description: Ranking por turma.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tipo, ano, mes, parcial, limite, minimoAvaliacoes, turmas]
+                properties:
+                  tipo: { type: string, enum: [mensal, anual] }
+                  ano: { type: integer }
+                  mes: { type: [integer, "null"], description: "null no ranking anual." }
+                  parcial: { type: boolean, description: "true enquanto o período não terminou." }
+                  limite: { type: integer }
+                  minimoAvaliacoes: { type: integer, description: "Mínimo de avaliações para entrar na lista." }
+                  turmas:
+                    type: array
+                    items:
+                      type: object
+                      required: [turmaId, turma, ranking]
+                      properties:
+                        turmaId: { type: string }
+                        turma: { type: string }
+                        ranking:
+                          type: array
+                          items:
+                            type: object
+                            required: [posicao, criancaId, nome, media, avaliacoes, taxaPresenca]
+                            properties:
+                              posicao: { type: integer }
+                              criancaId: { type: string }
+                              nome: { type: string }
+                              media: { type: number, description: "Média de estrelas, com 2 casas." }
+                              avaliacoes: { type: integer }
+                              taxaPresenca:
+                                { type: [number, "null"], description: "% de presença no período. null sem chamadas." }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+
+  /rankings/comportamento/fechamentos:
+    post:
+      tags: [Rankings]
+      operationId: fecharRanking
+      summary: Fechar o ranking de um período
+      description: >-
+        Tira a fotografia oficial do período (top 10 de cada turma) e congela o resultado.
+        Só é possível depois do fim do período. O fechamento anual exige que todos os meses
+        com aulas avaliadas já estejam fechados. Fechar duas vezes o mesmo período retorna 409.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ano]
+              properties:
+                ano: { type: integer, minimum: 2000, maximum: 2100 }
+                mes: { type: integer, minimum: 1, maximum: 12, description: "Ausente = fechamento anual." }
+      responses:
+        "201":
+          description: Fechamento criado.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FechamentoRanking" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "409": { $ref: "#/components/responses/Conflito" }
+    get:
+      tags: [Rankings]
+      operationId: listarFechamentosRanking
+      summary: Listar fechamentos do ranking
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - name: ano
+          in: query
+          description: Filtra por ano.
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+        - name: tipo
+          in: query
+          description: Filtra por tipo.
+          schema: { type: string, enum: [mensal, anual] }
+      responses:
+        "200":
+          description: Página de fechamentos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/FechamentoRankingResumo" }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+
+  /rankings/comportamento/fechamentos/{id}:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    get:
+      tags: [Rankings]
+      operationId: detalharFechamentoRanking
+      summary: Detalhar um fechamento
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Fechamento com o ranking congelado por turma.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FechamentoRanking" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+
+  /rankings/comportamento/fechamentos/{id}/reabertura:
+    parameters:
+      - $ref: "#/components/parameters/Id"
+    post:
+      tags: [Rankings]
+      operationId: reabrirFechamentoRanking
+      summary: Reabrir um fechamento
+      description: >-
+        Exclusivo do ADMIN. Retira a validade oficial do fechamento e volta a liberar a
+        correção de estrelas do período. Um fechamento só pode ser reaberto uma vez.
+      x-perfis: [ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [motivo]
+              properties:
+                motivo: { type: string, minLength: 3, maxLength: 500 }
+      responses:
+        "200":
+          description: Fechamento reaberto.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FechamentoRanking" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
 components:
   securitySchemes:
     bearerAuth:
@@ -2555,6 +2743,69 @@ components:
         total: { type: integer }
         totalPages: { type: integer }
 
+    FechamentoRankingResumo:
+      type: object
+      required: [id, tipo, ano, mes, minimoAvaliacoes, criadoEm, criadoPor, ativo, reabertoEm, totalColocados]
+      properties:
+        id: { type: string }
+        tipo: { type: string, enum: [mensal, anual] }
+        ano: { type: integer }
+        mes: { type: [integer, "null"], description: "Mês (1-12) no mensal; null no anual." }
+        minimoAvaliacoes: { type: integer, description: "Mínimo de avaliações exigido no período." }
+        criadoEm: { type: string, format: date-time }
+        criadoPor: { type: [string, "null"] }
+        ativo: { type: boolean, description: "false quando o fechamento foi reaberto." }
+        reabertoEm: { type: [string, "null"], format: date-time }
+        totalColocados: { type: integer, description: "Quantidade de crianças congeladas." }
+
+    FechamentoRanking:
+      type: object
+      required:
+        - id
+        - tipo
+        - ano
+        - mes
+        - minimoAvaliacoes
+        - criadoEm
+        - criadoPor
+        - ativo
+        - reabertoEm
+        - reabertoPor
+        - motivoReabertura
+        - turmas
+      properties:
+        id: { type: string }
+        tipo: { type: string, enum: [mensal, anual] }
+        ano: { type: integer }
+        mes: { type: [integer, "null"], description: "Mês (1-12) no mensal; null no anual." }
+        minimoAvaliacoes: { type: integer }
+        criadoEm: { type: string, format: date-time }
+        criadoPor: { type: [string, "null"] }
+        ativo: { type: boolean, description: "false quando o fechamento foi reaberto." }
+        reabertoEm: { type: [string, "null"], format: date-time }
+        reabertoPor: { type: [string, "null"] }
+        motivoReabertura: { type: [string, "null"] }
+        turmas:
+          type: array
+          items:
+            type: object
+            required: [turmaId, turma, ranking]
+            properties:
+              turmaId: { type: string }
+              turma: { type: string }
+              ranking:
+                type: array
+                items:
+                  type: object
+                  required: [posicao, criancaId, nome, media, avaliacoes, taxaPresenca]
+                  properties:
+                    posicao: { type: integer }
+                    criancaId: { type: string }
+                    nome: { type: string }
+                    media: { type: number, description: "Média de estrelas congelada." }
+                    avaliacoes: { type: integer }
+                    taxaPresenca: { type: [number, "null"] }
+
     # ---------------------------------------------------------------- Enums
     Role:
       type: string
@@ -2604,6 +2855,8 @@ components:
           LOGIN_FALHOU,
           LOGOUT,
           TOKEN_REUTILIZADO,
+          FECHAR,
+          REABRIR,
         ]
     EntidadeAuditoria:
       type: string
@@ -2628,6 +2881,7 @@ components:
           relatorio_comportamento,
           escolaridade,
           tipo_moradia,
+          fechamento_ranking,
         ]
 
     # ---------------------------------------------------------------- Auditoria

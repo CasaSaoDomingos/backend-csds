@@ -445,6 +445,29 @@ describe("contrato OpenAPI: todas as rotas", () => {
     await chamar("DELETE", "/turmas/{id}", { params: { id: ids.turma }, status: 200 })
   })
 
+  it("ranking de comportamento", async () => {
+    await chamar("GET", "/rankings/comportamento", { auth: coordenador, status: 200 })
+    await chamar("GET", "/rankings/comportamento", { auth: professor, query: "ano=2026&mes=3&limite=5", status: 200 })
+  })
+
+  it("fechamentos do ranking", async () => {
+    // Março de 2026 já terminou (hoje é dezembro de 2026): dá para fechar.
+    const fechado = await chamar("POST", "/rankings/comportamento/fechamentos", {
+      auth: coordenador,
+      body: { ano: 2026, mes: 3 },
+      status: 201,
+    })
+    const id = fechado.body.id as string
+    await chamar("GET", "/rankings/comportamento/fechamentos", { auth: coordenador, query: "ano=2026", status: 200 })
+    await chamar("GET", "/rankings/comportamento/fechamentos/{id}", { auth: coordenador, params: { id }, status: 200 })
+    await chamar("POST", "/rankings/comportamento/fechamentos/{id}/reabertura", {
+      auth: admin,
+      params: { id },
+      body: { motivo: "Correção de lançamento de estrelas." },
+      status: 200,
+    })
+  })
+
   it("auditoria de tudo o que foi feito acima", async () => {
     const todas = await chamar("GET", "/auditoria", { auth: admin, query: "limit=100", status: 200 })
     expect(todas.body.meta.total).toBeGreaterThan(20)

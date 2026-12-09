@@ -12,11 +12,34 @@ if (!Number.isInteger(refreshTokenDias) || refreshTokenDias < 1 || refreshTokenD
   throw new Error("REFRESH_TOKEN_DIAS deve ser um número inteiro de 1 a 365.")
 }
 
+// Mínimo de avaliações para a criança entrar no ranking de comportamento, para que uma
+// única aula com 5 estrelas não leve ninguém ao topo.
+const parseMinAvaliacoes = (raw: string | undefined, padrao: number, nome: string): number => {
+  if (raw === undefined || raw.trim() === "") return padrao
+  const n = Number(raw)
+  if (!Number.isInteger(n) || n < 1) {
+    throw new Error(`${nome} deve ser um número inteiro maior ou igual a 1.`)
+  }
+  return n
+}
+const rankingMinAvaliacoesMes = parseMinAvaliacoes(
+  process.env.RANKING_MIN_AVALIACOES_MES,
+  4,
+  "RANKING_MIN_AVALIACOES_MES",
+)
+const rankingMinAvaliacoesAno = parseMinAvaliacoes(
+  process.env.RANKING_MIN_AVALIACOES_ANO,
+  20,
+  "RANKING_MIN_AVALIACOES_ANO",
+)
+
 export const env = {
   jwtSecret,
   // Token de acesso curto: a sessão continua com o refresh token (POST /auth/refresh).
   jwtExpiresIn: process.env.JWT_EXPIRES_IN ?? "15m",
   refreshTokenDias,
+  rankingMinAvaliacoesMes,
+  rankingMinAvaliacoesAno,
   // Ex.: CORS_ORIGIN=https://meu-front.com,http://localhost:5173
   corsOrigins: (process.env.CORS_ORIGIN ?? "")
     .split(",")

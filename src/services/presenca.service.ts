@@ -6,6 +6,7 @@ import { assertPodeOperarSessao } from "../lib/access"
 import { todayDateOnly } from "../lib/datetime"
 import { validateEnum, validateRequiredId } from "../lib/validators"
 import { registrarAuditoria } from "../lib/auditoria"
+import { periodoRankingFechado } from "../lib/fechamento-ranking"
 
 const STATUS_PRESENCA = Object.values(StatusPresenca)
 const MAX_ITENS_CHAMADA = 300
@@ -196,6 +197,14 @@ export class PresencaService {
         else if (anterior?.status === "PRESENTE") estrelas = anterior.comportamento
       }
       porCrianca.set(criancaId, { status, comportamento: estrelas })
+    }
+
+    // Período com ranking já fechado não aceita correção de estrelas: reabra o fechamento antes.
+    const mudaEstrela = [...porCrianca].some(
+      ([criancaId, { comportamento }]) => (anteriores.get(criancaId)?.comportamento ?? null) !== comportamento,
+    )
+    if (mudaEstrela && (await periodoRankingFechado(prisma, sessao.data))) {
+      throw new AppError("O ranking deste período está fechado. Reabra o fechamento para corrigir as estrelas.", 409)
     }
 
     await prisma.$transaction(
