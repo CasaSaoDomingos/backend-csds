@@ -54,6 +54,8 @@ tags:
     description: Painel inicial, análise social, frequência e acompanhamento individual.
   - name: Domínios
     description: Opções configuráveis da ficha cadastral.
+  - name: Parametrizações
+    description: Ano letivo, limite de faltas, categorias de oficina e regras de matrícula.
   - name: Auditoria
     description: Registro imutável das ações do sistema, só para leitura do ADMIN.
   - name: Rankings
@@ -515,6 +517,7 @@ paths:
                 nome: { type: string }
                 descricao: { type: [string, "null"] }
                 local: { type: [string, "null"], maxLength: 150, description: "Onde a oficina acontece." }
+                categoria: { type: [string, "null"], description: "Uma das categorias das parametrizações." }
       responses:
         "201":
           description: Oficina criada.
@@ -563,6 +566,11 @@ paths:
                 nome: { type: string }
                 descricao: { type: [string, "null"] }
                 local: { type: [string, "null"], maxLength: 150, description: "null ou vazio apaga." }
+                categoria:
+                  {
+                    type: [string, "null"],
+                    description: "Uma das categorias das parametrizações. null ou vazio apaga.",
+                  }
                 ativa: { type: boolean }
       responses:
         "200":
@@ -2354,6 +2362,71 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
 
   # ================================================================ Domínios
+  /configuracoes/parametrizacoes:
+    get:
+      tags: [Parametrizações]
+      operationId: obterParametrizacoes
+      summary: Parametrizações do sistema
+      description: Valores atuais. Sem nada salvo, devolve os padrões (25% de faltas e regras de matrícula vazias).
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Parametrizações.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [parametros]
+                properties:
+                  parametros: { $ref: "#/components/schemas/Parametrizacoes" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    put:
+      tags: [Parametrizações]
+      operationId: atualizarParametrizacoes
+      summary: Alterar as parametrizações
+      description: |
+        Atualização parcial: só muda o que vier no corpo, e `null` apaga um valor opcional.
+        Remover da lista uma categoria em uso por alguma oficina responde 409. Toda alteração entra na auditoria.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                anoLetivo:
+                  type: object
+                  properties:
+                    inicio: { type: [string, "null"], format: date }
+                    fim: { type: [string, "null"], format: date }
+                limiteFaltas: { type: integer, minimum: 0, maximum: 100, description: "% de faltas tolerado." }
+                categoriasOficina:
+                  type: array
+                  maxItems: 30
+                  items: { type: string, minLength: 2, maxLength: 60 }
+                regrasMatricula:
+                  type: object
+                  properties:
+                    idadeMinima: { type: [integer, "null"], minimum: 0, maximum: 25 }
+                    idadeMaxima: { type: [integer, "null"], minimum: 0, maximum: 25 }
+                    maxOficinasPorCrianca: { type: [integer, "null"], minimum: 1, maximum: 20 }
+      responses:
+        "200":
+          description: Parametrizações atualizadas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, parametros]
+                properties:
+                  message: { type: string }
+                  parametros: { $ref: "#/components/schemas/Parametrizacoes" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "409": { $ref: "#/components/responses/Conflito" }
   /dominios:
     get:
       tags: [Domínios]
@@ -2961,6 +3034,7 @@ components:
           relatorio_comportamento,
           escolaridade,
           tipo_moradia,
+          parametros,
           fechamento_ranking,
         ]
 
@@ -3073,15 +3147,42 @@ components:
           required: [criancas]
           properties:
             criancas: { type: integer, description: Total de crianças vinculadas à turma. }
+    Parametrizacoes:
+      type: object
+      required:
+        [anoLetivo, limiteFaltas, limitePresenca, categoriasOficina, regrasMatricula, atualizadoEm, atualizadoPor]
+      properties:
+        anoLetivo:
+          type: object
+          required: [inicio, fim]
+          properties:
+            inicio: { type: [string, "null"], format: date }
+            fim: { type: [string, "null"], format: date }
+        limiteFaltas: { type: integer, example: 25, description: "% de faltas tolerado." }
+        limitePresenca: { type: integer, example: 75, description: "Presença mínima: 100 − limiteFaltas." }
+        categoriasOficina: { type: array, items: { type: string } }
+        regrasMatricula:
+          type: object
+          required: [idadeMinima, idadeMaxima, maxOficinasPorCrianca]
+          properties:
+            idadeMinima: { type: [integer, "null"] }
+            idadeMaxima: { type: [integer, "null"] }
+            maxOficinasPorCrianca: { type: [integer, "null"] }
+        atualizadoEm: { type: [string, "null"], format: date-time }
+        atualizadoPor:
+          oneOf:
+            - { $ref: "#/components/schemas/Ref" }
+            - { type: "null" }
     Oficina:
       type: object
-      required: [id, nome, slug, descricao, local, ativa, createdAt, updatedAt]
+      required: [id, nome, slug, descricao, local, categoria, ativa, createdAt, updatedAt]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         nome: { type: string }
         slug: { type: string, example: judo-infantil }
         descricao: { type: [string, "null"] }
         local: { type: [string, "null"], example: Quadra }
+        categoria: { type: [string, "null"], example: Esporte, description: "Uma das categorias das parametrizações." }
         ativa: { type: boolean }
         createdAt: { $ref: "#/components/schemas/DataHora" }
         updatedAt: { $ref: "#/components/schemas/DataHora" }

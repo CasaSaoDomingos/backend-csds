@@ -1,7 +1,8 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "../lib/prisma"
 import { todayDateOnly } from "../lib/datetime"
-import { LIMITE_FREQUENCIA_BAIXA, frequenciaBaixa, taxaPresenca } from "../lib/frequencia"
+import { frequenciaBaixa, taxaPresenca } from "../lib/frequencia"
+import { lerParametros, limitePresenca } from "../lib/parametros"
 import { CORES_RACA, NivelVulnerabilidade } from "../lib/ficha"
 import { FAIXAS_ETARIAS, calcularIdade, faixaEtaria } from "../lib/idade"
 import { calcularVulnerabilidade } from "../lib/vulnerabilidade"
@@ -111,11 +112,12 @@ export class AnaliseSocialService {
 
     const taxas = Array.from(porCrianca.values(), ({ presentes, faltas }) => taxaPresenca(presentes, faltas) as number)
     const soma = taxas.reduce((total, taxa) => total + taxa, 0)
+    const limite = limitePresenca(await lerParametros())
 
     return {
       taxaMedia: taxas.length === 0 ? null : Math.round((soma / taxas.length) * 10) / 10,
-      abaixoDoLimite: taxas.filter(frequenciaBaixa).length,
-      limite: LIMITE_FREQUENCIA_BAIXA,
+      abaixoDoLimite: taxas.filter((taxa) => frequenciaBaixa(taxa, limite)).length,
+      limite,
       alunosComChamada: taxas.length,
     }
   }

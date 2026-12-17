@@ -6,6 +6,8 @@ import { buildPage, parsePagination } from "../lib/pagination"
 import { todayDateOnly } from "../lib/datetime"
 import { parseStringQuery, validateEnum, validateRequiredId } from "../lib/validators"
 import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
+import { lerParametros } from "../lib/parametros"
+import { calcularIdade } from "../lib/idade"
 
 const STATUS = Object.values(StatusParticipacao)
 
@@ -37,6 +39,44 @@ const matriculaSelect = {
   oficina: { select: { id: true, nome: true, ativa: true } },
   alteradoPor: { select: { id: true, nome: true } },
 } satisfies Prisma.MatriculaOficinaSelect
+
+// Regras das parametrizações, conferidas quando a matrícula passa a ficar ATIVA
+// (nova, reaberta ou retomada). Sem regra configurada, nada é barrado.
+const conferirRegrasMatricula = async (
+  crianca: { id: string; nome: string; dataNascimento: Date | null },
+  ignorarMatriculaId?: string,
+): Promise<void> => {
+  const { idadeMinimaMatricula: minima, idadeMaximaMatricula: maxima, maxOficinasPorCrianca } = await lerParametros()
+
+  if ((minima !== null || maxima !== null) && crianca.dataNascimento) {
+    const idade = calcularIdade(crianca.dataNascimento)
+    if ((minima !== null && idade < minima) || (maxima !== null && idade > maxima)) {
+      const faixa =
+        minima !== null && maxima !== null
+          ? `de ${minima} a ${maxima} anos`
+          : minima !== null
+            ? `a partir de ${minima} anos`
+            : `até ${maxima} anos`
+      throw new AppError(`${crianca.nome} tem ${idade} anos, fora da faixa de matrícula (${faixa}).`, 400)
+    }
+  }
+
+  if (maxOficinasPorCrianca !== null) {
+    const ativas = await prisma.matriculaOficina.count({
+      where: {
+        criancaId: crianca.id,
+        status: "ATIVA",
+        ...(ignorarMatriculaId ? { id: { not: ignorarMatriculaId } } : {}),
+      },
+    })
+    if (ativas >= maxOficinasPorCrianca) {
+      throw new AppError(
+        `${crianca.nome} já está em ${ativas} oficina(s) ativa(s), o máximo permitido nas parametrizações.`,
+        409,
+      )
+    }
+  }
+}
 
 export class MatriculaService {
   public async getAllMatriculas(query: MatriculaListQuery = {}) {
@@ -97,6 +137,7 @@ export class MatriculaService {
       if (existente.status === "PAUSADA") {
         throw new AppError("A matrícula está pausada. Altere o status para ATIVA para retomá-la.", 400)
       }
+      await conferirRegrasMatricula(crianca)
 
       // Matrícula encerrada: reaproveita o registro (a dupla criança+oficina é única).
       return comAuditoria(
@@ -116,6 +157,7 @@ export class MatriculaService {
       )
     }
 
+    await conferirRegrasMatricula(crianca)
     return comAuditoria(
       (tx) =>
         tx.matriculaOficina.create({
@@ -154,6 +196,7 @@ export class MatriculaService {
     if (status === "ATIVA") {
       if (!matricula.crianca.ativo) throw new AppError("A criança está desativada.", 400)
       if (!matricula.oficina.ativa) throw new AppError("A oficina está desativada.", 400)
+      await conferirRegrasMatricula(matricula.crianca, matricula.id)
       if (matricula.status === "ENCERRADA") payload.inicioEm = todayDateOnly()
     }
 

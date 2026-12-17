@@ -36,14 +36,14 @@ Todos os números são **calculados a cada requisição**, direto do banco, sem 
 
 ### Blocos da resposta
 
-| Bloco             | Conteúdo                                                                                                                                                                                                      |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `cards`           | Total de alunos; Bolsa Família (quantidade e %); deficiência; média de pessoas por casa, calculada só sobre quem informou, com o total de `informados`; transporte; frequência (média e alunos abaixo de 75%) |
-| `perfilAlunos`    | Idade por faixa (menos de 5, 5 a 7, 8 a 10, 11 a 13, 14 ou mais); gênero (masculino, feminino e não informado); raça/cor                                                                                      |
-| `perfilFamilias`  | Escolaridade dos pais (mãe e pai somados); 10 profissões mais comuns; tamanho das famílias (1 a 3, 4 a 5, 6 ou mais e não informado)                                                                          |
-| `origem`          | Alunos por bairro; 30 escolas de origem mais frequentes                                                                                                                                                       |
-| `saude`           | Asma, diabetes e hipertensão; alunos com alguma dessas condições; restrições alimentares                                                                                                                      |
-| `vulnerabilidade` | Distribuição baixa, média e alta (quantidade e %), a média de pontos e o índice médio da Casa em %                                                                                                            |
+| Bloco             | Conteúdo                                                                                                                                                                                                                     |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `cards`           | Total de alunos; Bolsa Família (quantidade e %); deficiência; média de pessoas por casa, calculada só sobre quem informou, com o total de `informados`; transporte; frequência (média e alunos abaixo do limite, padrão 75%) |
+| `perfilAlunos`    | Idade por faixa (menos de 5, 5 a 7, 8 a 10, 11 a 13, 14 ou mais); gênero (masculino, feminino e não informado); raça/cor                                                                                                     |
+| `perfilFamilias`  | Escolaridade dos pais (mãe e pai somados); 10 profissões mais comuns; tamanho das famílias (1 a 3, 4 a 5, 6 ou mais e não informado)                                                                                         |
+| `origem`          | Alunos por bairro; 30 escolas de origem mais frequentes                                                                                                                                                                      |
+| `saude`           | Asma, diabetes e hipertensão; alunos com alguma dessas condições; restrições alimentares                                                                                                                                     |
+| `vulnerabilidade` | Distribuição baixa, média e alta (quantidade e %), a média de pontos e o índice médio da Casa em %                                                                                                                           |
 
 ### Regras de cálculo
 
@@ -55,10 +55,10 @@ Todos os números são **calculados a cada requisição**, direto do banco, sem 
   - considera as aulas **não canceladas do ano filtrado**, com os mesmos filtros de série e bairro;
   - presença `PENDENTE` não entra na taxa;
   - `taxaMedia` é a **média das taxas individuais**: cada aluno pesa igual, faça muitas ou poucas aulas;
-  - `abaixoDoLimite` conta os alunos com taxa **menor** que 75% (exatamente 75% não entra);
+  - `abaixoDoLimite` conta os alunos com taxa **menor** que o limite (padrão 75%; exatamente o limite não entra);
   - alunos sem nenhuma chamada no ano não entram no cálculo, e `alunosComChamada` mostra a base;
   - sem chamadas, `taxaMedia` é `null`.
-  - O limite de 75% fica em um único lugar: `LIMITE_FREQUENCIA_BAIXA`, em `src/lib/frequencia.ts`.
+  - O limite vem das [parametrizações](parametrizacoes.md) (`100 − limiteFaltas`, padrão 75%) e volta no campo `limite`.
 - **Tabela de alunos:** a tabela do dashboard usa `GET /criancas` com os mesmos filtros.
 
 ## Frequência
@@ -78,7 +78,7 @@ Todos os números são **calculados a cada requisição**, direto do banco, sem 
 `GET /relatorios/criancas/:id?de=&ate=`, exclusivo da coordenação. Por padrão, considera os últimos 12 meses e devolve:
 
 - matrículas;
-- **frequência por oficina** e **frequência total** no período, cada uma com `frequenciaBaixa` (taxa abaixo de 75%). Sem chamada, não há alerta;
+- **frequência por oficina** e **frequência total** no período, cada uma com `frequenciaBaixa` (taxa abaixo do limite das [parametrizações](parametrizacoes.md), padrão 75%). Sem chamada, não há alerta;
 - **últimas 10 chamadas** já feitas (sem pendentes e sem aulas canceladas): data, oficina, status, estrelas e se a falta foi justificada;
 - **comportamento:** média das estrelas no mês atual e no ano atual, com o número de avaliações. Presenças sem estrelas não entram. Traz também as **colocações** da criança nos [rankings fechados](ranking-comportamento.md), com a turma de cada lista. Fechamentos reabertos não contam;
 - os 10 **relatos de comportamento** mais recentes, com o andamento e a observação da coordenação;

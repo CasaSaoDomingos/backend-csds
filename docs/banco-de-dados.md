@@ -54,6 +54,7 @@ erDiagram
 | `Turma`                                             | `turmas`                                                   | Agrupamento das crianças, hoje Manhã e Tarde. Catálogo dinâmico.                                      |
 | `Crianca`                                           | `criancas`                                                 | Ficha cadastral completa. Veja [alunos](regras-de-negocio/alunos-e-historico.md).                     |
 | `Escolaridade`, `TipoMoradia`, `RestricaoAlimentar` | `escolaridades`, `tipos_moradia`, `restricoes_alimentares` | Domínios configuráveis da ficha. `baixa` e `precaria` alimentam o índice de vulnerabilidade.          |
+| `ParametrosSistema`                                 | `parametros_sistema`                                       | Uma única linha com as [parametrizações](regras-de-negocio/parametrizacoes.md) do sistema.            |
 | `HistoricoAluno`                                    | `historico_aluno`                                          | Linha do tempo **imutável** da criança.                                                               |
 | `TransferenciaTurma`                                | `transferencias_turma`                                     | Trocas de turma, com o motivo.                                                                        |
 | `Responsavel` e `CriancaResponsavel`                | `responsaveis`, `criancas_responsaveis`                    | Responsáveis e o vínculo com a criança: parentesco, principal, emergência e autorização para buscar.  |

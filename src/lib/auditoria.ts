@@ -55,6 +55,7 @@ export const ENTIDADES_AUDITORIA = [
   "fechamento_ranking",
   "escolaridade",
   "tipo_moradia",
+  "parametros",
 ] as const
 export type EntidadeAuditoria = (typeof ENTIDADES_AUDITORIA)[number]
 
