@@ -107,7 +107,7 @@ describe("GET /relatorios/criancas/:id (acompanhamento individual)", () => {
     )
 
     const { comportamento } = await consultar()
-    expect(comportamento).toEqual({ mes: { media: 4.5, avaliacoes: 2 }, ano: { media: 4.5, avaliacoes: 2 } })
+    expect(comportamento).toMatchObject({ mes: { media: 4.5, avaliacoes: 2 }, ano: { media: 4.5, avaliacoes: 2 } })
   })
 
   it("traz o índice de vulnerabilidade com os critérios", async () => {
@@ -143,7 +143,56 @@ describe("GET /relatorios/criancas/:id (acompanhamento individual)", () => {
     expect(body.frequenciaPorOficina).toEqual([])
     expect(body.ultimasChamadas).toEqual([])
     expect(body.frequenciaTotal).toMatchObject({ taxaPresenca: null, frequenciaBaixa: false })
-    expect(body.comportamento).toEqual({ mes: { media: null, avaliacoes: 0 }, ano: { media: null, avaliacoes: 0 } })
+    expect(body.comportamento).toEqual({
+      mes: { media: null, avaliacoes: 0 },
+      ano: { media: null, avaliacoes: 0 },
+      colocacoes: [],
+    })
+  })
+
+  it("mostra as colocações em rankings fechados, sem contar os reabertos", async () => {
+    const { crianca, consultar } = await montar()
+    const turma = await prisma.turma.findFirstOrThrow({ where: { id: crianca.turmaId! } })
+    const item = (fechamentoId: string, posicao: number) => ({
+      fechamentoId,
+      turmaId: turma.id,
+      turmaNome: "Manhã",
+      posicao,
+      criancaId: crianca.id,
+      media: 4.5,
+      avaliacoes: 6,
+    })
+    const outubro = await prisma.fechamentoRanking.create({
+      data: { tipo: "MENSAL", ano: 2026, mes: 10, minimoAvaliacoes: 4 },
+    })
+    const anual = await prisma.fechamentoRanking.create({ data: { tipo: "ANUAL", ano: 2025, minimoAvaliacoes: 4 } })
+    const reaberto = await prisma.fechamentoRanking.create({
+      data: {
+        tipo: "MENSAL",
+        ano: 2026,
+        mes: 11,
+        minimoAvaliacoes: 4,
+        reabertoEm: new Date(),
+        motivoReabertura: "Correção",
+      },
+    })
+    await prisma.fechamentoRankingItem.createMany({
+      data: [item(outubro.id, 2), item(anual.id, 5), item(reaberto.id, 1)],
+    })
+    await prisma.turma.update({ where: { id: turma.id }, data: { nome: "Manhã (renomeada)" } })
+
+    const body = await consultar()
+
+    expect(body.comportamento.colocacoes).toHaveLength(2)
+    expect(body.comportamento.colocacoes[0]).toMatchObject({
+      fechamentoId: outubro.id,
+      tipo: "MENSAL",
+      ano: 2026,
+      mes: 10,
+      posicao: 2,
+      turma: { id: turma.id, nome: "Manhã" },
+    })
+    expect(body.comportamento.colocacoes[1]).toMatchObject({ tipo: "ANUAL", ano: 2025, mes: null, posicao: 5 })
   })
 
   it("continua restrito à coordenação", async () => {
