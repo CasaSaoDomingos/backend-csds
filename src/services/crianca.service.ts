@@ -30,6 +30,7 @@ import {
   validateOptionalInt,
   validateOptionalOneOf,
   validateOptionalShortText,
+  validateOptionalTelefoneFixo,
   validateOptionalText,
   validateOptionalUf,
   validateRequiredId,
@@ -88,7 +89,6 @@ const turmaSelect = { select: { id: true, nome: true } } as const
 const listaBasicaSelect = {
   id: true,
   nome: true,
-  nomeSocial: true,
   dataNascimento: true,
   serie: true,
   ativo: true,
@@ -125,15 +125,30 @@ const saudeSelect = {
   diabetes: true,
   asma: true,
   tratamentoMedico: true,
+  providenciasTratamento: true,
   restricaoMedicamentos: true,
   usoMedicamentosControlados: true,
+  medicamentoControlado: true,
+  medicamentoDosagem: true,
+  medicamentoHorario: true,
   restricoesAlimentares: { select: { restricao: refSelect } },
+} satisfies Prisma.CriancaSelect
+
+// O professor também precisa saber quem chamar numa emergência e se pode fotografar
+// a criança ou levá-la a atividades fora do projeto.
+const cuidadoSelect = {
+  autorizaUsoImagem: true,
+  autorizaDeslocamento: true,
+  emergenciaNome: true,
+  emergenciaParentesco: true,
+  emergenciaTelefones: true,
 } satisfies Prisma.CriancaSelect
 
 // Professor: ficha reduzida (sem CPF, RG, endereço, renda/família).
 const detalheProfessorSelect = {
   ...listaBasicaSelect,
   ...saudeSelect,
+  ...cuidadoSelect,
   pessoasAutorizadasBuscar: true,
   responsaveis: {
     select: vinculoSelect,
@@ -145,6 +160,7 @@ const detalheProfessorSelect = {
 const detalheCoordenacaoSelect = {
   ...listaCoordenacaoSelect,
   ...saudeSelect,
+  ...cuidadoSelect,
   dataDesligamento: true,
   consentimentoLgpd: true,
   consentimentoLgpdData: true,
@@ -157,19 +173,28 @@ const detalheCoordenacaoSelect = {
   municipioNascimento: true,
   ufNascimento: true,
   nomeMae: true,
+  nomeSocialMae: true,
   escolaridadeMae: { select: { id: true, nome: true, baixa: true } },
   profissaoMae: true,
+  localTrabalhoMae: true,
   nomePai: true,
+  nomeSocialPai: true,
   escolaridadePai: { select: { id: true, nome: true, baixa: true } },
   profissaoPai: true,
+  localTrabalhoPai: true,
   responsavelNome: true,
+  nomeSocialResponsavel: true,
   parentescoResponsavel: true,
+  resideCom: true,
   totalPessoasCasa: true,
   tipoMoradia: { select: { id: true, nome: true, precaria: true } },
   rua: true,
+  numero: true,
   cidade: true,
   uf: true,
   cep: true,
+  zonaRural: true,
+  telefoneFixo: true,
   telefoneCelular: true,
   escolaOrigem: true,
   cidadeEscola: true,
@@ -247,7 +272,7 @@ export const buildAlunosWhere = (query: AlunosFiltroQuery): Prisma.CriancaWhereI
   const and: Prisma.CriancaWhereInput[] = []
   if (q)
     and.push({
-      OR: [{ nome: { contains: q, mode: "insensitive" } }, { nomeSocial: { contains: q, mode: "insensitive" } }],
+      nome: { contains: q, mode: "insensitive" },
     })
   if (ano !== undefined) and.push(filtroPorAno(ano))
   if (serie) and.push({ serie: { equals: serie, mode: "insensitive" } })
@@ -332,7 +357,6 @@ const parseFicha = (data: CriancaFichaInput): FichaParseada => {
 
   // Dados pessoais
   if (has("nome")) s.nome = requiredText(data.nome, "O nome do aluno", 150)
-  if (has("nomeSocial")) s.nomeSocial = validateOptionalShortText(data.nomeSocial, "O nome social", 150)
   if (has("dataNascimento")) s.dataNascimento = validateDataNascimento(data.dataNascimento)
   if (has("cpf")) s.cpf = validateOptionalCpf(data.cpf)
   if (has("rg")) s.rg = validateOptionalShortText(data.rg, "O RG", 30)
@@ -352,13 +376,22 @@ const parseFicha = (data: CriancaFichaInput): FichaParseada => {
 
   // Informações familiares
   if (has("nomeMae")) s.nomeMae = requiredText(data.nomeMae, "O nome da mãe", 150)
+  if (has("nomeSocialMae")) s.nomeSocialMae = validateOptionalShortText(data.nomeSocialMae, "O nome social da mãe", 150)
   if (has("profissaoMae")) s.profissaoMae = validateOptionalShortText(data.profissaoMae, "A profissão da mãe", 100)
+  if (has("localTrabalhoMae"))
+    s.localTrabalhoMae = validateOptionalShortText(data.localTrabalhoMae, "O local de trabalho da mãe", 150)
   if (has("nomePai")) s.nomePai = validateOptionalShortText(data.nomePai, "O nome do pai", 150)
+  if (has("nomeSocialPai")) s.nomeSocialPai = validateOptionalShortText(data.nomeSocialPai, "O nome social do pai", 150)
   if (has("profissaoPai")) s.profissaoPai = validateOptionalShortText(data.profissaoPai, "A profissão do pai", 100)
+  if (has("localTrabalhoPai"))
+    s.localTrabalhoPai = validateOptionalShortText(data.localTrabalhoPai, "O local de trabalho do pai", 150)
   if (has("responsavelNome"))
     s.responsavelNome = validateOptionalShortText(data.responsavelNome, "O nome do responsável", 150)
+  if (has("nomeSocialResponsavel"))
+    s.nomeSocialResponsavel = validateOptionalShortText(data.nomeSocialResponsavel, "O nome social do responsável", 150)
   if (has("parentescoResponsavel"))
     s.parentescoResponsavel = validateOptionalShortText(data.parentescoResponsavel, "O parentesco do responsável", 40)
+  if (has("resideCom")) s.resideCom = validateOptionalShortText(data.resideCom, "Com quem o aluno reside", 150)
   if (has("totalPessoasCasa"))
     s.totalPessoasCasa = validateOptionalInt(data.totalPessoasCasa, "O total de pessoas na casa", 1, 30)
 
@@ -370,10 +403,13 @@ const parseFicha = (data: CriancaFichaInput): FichaParseada => {
 
   // Endereço (bairro/cidade obrigatórios: conferidos depois, junto com o registro atual)
   if (has("rua")) s.rua = validateOptionalShortText(data.rua, "A rua", 150)
+  if (has("numero")) s.numero = validateOptionalShortText(data.numero, "O número", 10)
   if (has("bairro")) s.bairro = requiredText(data.bairro, "O bairro", 100)
   if (has("cidade")) s.cidade = requiredText(data.cidade, "A cidade", 100)
   if (has("uf")) s.uf = validateOptionalUf(data.uf)
   if (has("cep")) s.cep = validateOptionalCep(data.cep)
+  if (has("zonaRural")) s.zonaRural = validateBoolean(data.zonaRural, "zonaRural")
+  if (has("telefoneFixo")) s.telefoneFixo = validateOptionalTelefoneFixo(data.telefoneFixo)
   if (has("telefoneCelular")) s.telefoneCelular = validateOptionalCelular(data.telefoneCelular)
 
   // Informações educacionais
@@ -394,6 +430,27 @@ const parseFicha = (data: CriancaFichaInput): FichaParseada => {
   if (has("irmaosGemeos"))
     s.irmaosGemeos = validateOptionalText(data.irmaosGemeos, "As informações de irmãos ou gêmeos", 1000)
 
+  // Termo de uso de imagem e deslocamento
+  if (has("autorizaUsoImagem")) s.autorizaUsoImagem = validateBoolean(data.autorizaUsoImagem, "autorizaUsoImagem")
+  if (has("autorizaDeslocamento"))
+    s.autorizaDeslocamento = validateBoolean(data.autorizaDeslocamento, "autorizaDeslocamento")
+
+  // Contato de emergência
+  if (has("emergenciaNome"))
+    s.emergenciaNome = validateOptionalShortText(data.emergenciaNome, "O nome do contato de emergência", 150)
+  if (has("emergenciaParentesco"))
+    s.emergenciaParentesco = validateOptionalShortText(
+      data.emergenciaParentesco,
+      "O parentesco do contato de emergência",
+      40,
+    )
+  if (has("emergenciaTelefones"))
+    s.emergenciaTelefones = validateOptionalShortText(
+      data.emergenciaTelefones,
+      "Os telefones do contato de emergência",
+      150,
+    )
+
   // Histórico médico
   if (has("convenioMedico")) s.convenioMedico = validateOptionalShortText(data.convenioMedico, "O convênio médico", 100)
   const hip = optionalBool(data.hipertensao, "hipertensao")
@@ -406,6 +463,14 @@ const parseFicha = (data: CriancaFichaInput): FichaParseada => {
   if (uso !== undefined) s.usoMedicamentosControlados = uso
   if (has("tratamentoMedico"))
     s.tratamentoMedico = validateOptionalText(data.tratamentoMedico, "O tratamento médico", 1000)
+  if (has("providenciasTratamento"))
+    s.providenciasTratamento = validateOptionalText(data.providenciasTratamento, "As providências do tratamento", 1000)
+  if (has("medicamentoControlado"))
+    s.medicamentoControlado = validateOptionalShortText(data.medicamentoControlado, "O medicamento controlado", 150)
+  if (has("medicamentoDosagem"))
+    s.medicamentoDosagem = validateOptionalShortText(data.medicamentoDosagem, "A dosagem do medicamento", 100)
+  if (has("medicamentoHorario"))
+    s.medicamentoHorario = validateOptionalShortText(data.medicamentoHorario, "O horário do medicamento", 100)
   if (has("restricaoMedicamentos"))
     s.restricaoMedicamentos = validateOptionalText(data.restricaoMedicamentos, "A restrição de medicamentos", 1000)
 

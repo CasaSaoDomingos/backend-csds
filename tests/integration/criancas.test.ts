@@ -97,6 +97,103 @@ describe("cadastro de crianças", () => {
   })
 })
 
+describe("ficha cadastral completa", () => {
+  const fichaCompleta = {
+    ...fichaMinima,
+    nomeSocialMae: "Jo Souza",
+    localTrabalhoMae: "Mercado Central",
+    nomePai: "Paulo Souza",
+    localTrabalhoPai: "Oficina do Bairro",
+    responsavelNome: "Maria Souza",
+    nomeSocialResponsavel: "Mari Souza",
+    resideCom: "Mãe e avó",
+    rua: "Rua das Flores",
+    numero: "120A",
+    zonaRural: true,
+    telefoneFixo: "(83) 3333-4444",
+    autorizaUsoImagem: true,
+    autorizaDeslocamento: false,
+    emergenciaNome: "Tia Carla",
+    emergenciaParentesco: "Tia",
+    emergenciaTelefones: "(83) 99999-0000 / (83) 3333-0000",
+    tratamentoMedico: "Fisioterapia",
+    providenciasTratamento: "Evitar esforço físico intenso",
+    usoMedicamentosControlados: true,
+    medicamentoControlado: "Medicamento X",
+    medicamentoDosagem: "5 mg",
+    medicamentoHorario: "8h e 20h",
+  }
+
+  it("guarda todos os campos da ficha em papel", async () => {
+    const { auth } = await criarUsuario("COORDENADOR")
+
+    const res = await request(app).post("/criancas").set("Authorization", auth).send(fichaCompleta)
+
+    expect(res.status).toBe(201)
+    expect(res.body.crianca).toMatchObject({
+      nomeSocialMae: "Jo Souza",
+      localTrabalhoMae: "Mercado Central",
+      localTrabalhoPai: "Oficina do Bairro",
+      nomeSocialResponsavel: "Mari Souza",
+      resideCom: "Mãe e avó",
+      numero: "120A",
+      zonaRural: true,
+      telefoneFixo: "8333334444",
+      autorizaUsoImagem: true,
+      autorizaDeslocamento: false,
+      emergenciaNome: "Tia Carla",
+      emergenciaTelefones: "(83) 99999-0000 / (83) 3333-0000",
+      providenciasTratamento: "Evitar esforço físico intenso",
+      medicamentoControlado: "Medicamento X",
+      medicamentoDosagem: "5 mg",
+      medicamentoHorario: "8h e 20h",
+    })
+  })
+
+  it("a criança não tem nome social", async () => {
+    const { auth } = await criarUsuario("COORDENADOR")
+
+    const res = await request(app)
+      .post("/criancas")
+      .set("Authorization", auth)
+      .send({ ...fichaMinima, nomeSocial: "Outro nome" })
+
+    expect(res.status).toBe(201)
+    expect(res.body.crianca).not.toHaveProperty("nomeSocial")
+    expect(JSON.stringify(res.body)).not.toContain("Outro nome")
+  })
+
+  it("rejeita telefone fixo sem 10 dígitos e aceita vazio para limpar", async () => {
+    const { auth } = await criarUsuario("COORDENADOR")
+
+    const invalido = await request(app)
+      .post("/criancas")
+      .set("Authorization", auth)
+      .send({ ...fichaMinima, telefoneFixo: "3333-4444" })
+    expect(invalido.status).toBe(400)
+
+    const criada = await request(app)
+      .post("/criancas")
+      .set("Authorization", auth)
+      .send({ ...fichaMinima, telefoneFixo: "8333334444" })
+    const limpa = await request(app)
+      .put(`/criancas/${criada.body.crianca.id}`)
+      .set("Authorization", auth)
+      .send({ telefoneFixo: "" })
+    expect(limpa.status).toBe(200)
+    expect(limpa.body.crianca.telefoneFixo).toBeNull()
+  })
+
+  it("as autorizações de imagem e deslocamento começam desligadas", async () => {
+    const { auth } = await criarUsuario("COORDENADOR")
+
+    const res = await request(app).post("/criancas").set("Authorization", auth).send(fichaMinima)
+
+    expect(res.body.crianca.autorizaUsoImagem).toBe(false)
+    expect(res.body.crianca.autorizaDeslocamento).toBe(false)
+  })
+})
+
 describe("listagem de crianças", () => {
   it("busca por nome sem diferenciar maiúsculas e pagina o resultado", async () => {
     const { auth } = await criarUsuario("COORDENADOR")
