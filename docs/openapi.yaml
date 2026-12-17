@@ -659,12 +659,7 @@ paths:
         os filtros `bairro`, `recebeBolsaFamilia` e `possuiDeficiencia`, nem ordenar por `bairro` ou `dataIngresso` (403).
       x-perfis: [todos]
       parameters:
-        - {
-            name: q,
-            in: query,
-            description: "Nome, sem diferenciar maiúsculas.",
-            schema: { type: string },
-          }
+        - { name: q, in: query, description: "Nome, sem diferenciar maiúsculas.", schema: { type: string } }
         - {
             name: ano,
             in: query,
