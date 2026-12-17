@@ -6,12 +6,19 @@ import type appTipo from "../../src/app"
 const carregarApp = async (nodeEnv: string) => {
   vi.resetModules()
   process.env.NODE_ENV = nodeEnv
+  // Em produção, a API não inicia sem o envio de e-mail da recuperação de senha.
+  if (nodeEnv === "production") {
+    process.env.SMTP_HOST = "smtp.exemplo.org"
+    process.env.FRONTEND_URL = "https://app.exemplo.org"
+  }
   const modulo = (await import("../../src/app.js")) as unknown as { default: typeof appTipo }
   return modulo.default
 }
 
 afterEach(() => {
   process.env.NODE_ENV = "test"
+  delete process.env.SMTP_HOST
+  delete process.env.FRONTEND_URL
 })
 
 describe("documentação interativa da API", () => {
