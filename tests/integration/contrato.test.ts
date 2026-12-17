@@ -468,6 +468,10 @@ describe("contrato OpenAPI: todas as rotas", () => {
     })
   })
 
+  it("página pública", async () => {
+    await chamar("GET", "/publico/institucional", { auth: null, status: 200 })
+  })
+
   it("auditoria de tudo o que foi feito acima", async () => {
     const todas = await chamar("GET", "/auditoria", { auth: admin, query: "limit=100", status: 200 })
     expect(todas.body.meta.total).toBeGreaterThan(20)

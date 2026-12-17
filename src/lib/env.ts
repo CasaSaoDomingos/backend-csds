@@ -33,6 +33,9 @@ const rankingMinAvaliacoesAno = parseMinAvaliacoes(
   "RANKING_MIN_AVALIACOES_ANO",
 )
 
+// Contato exibido na página pública. Opcional: o que não estiver configurado vai como null.
+const textoOpcional = (raw: string | undefined): string | null => raw?.trim() || null
+
 export const env = {
   jwtSecret,
   // Token de acesso curto: a sessão continua com o refresh token (POST /auth/refresh).
@@ -45,4 +48,10 @@ export const env = {
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean),
+  contato: {
+    email: textoOpcional(process.env.CONTATO_EMAIL),
+    telefone: textoOpcional(process.env.CONTATO_TELEFONE),
+    endereco: textoOpcional(process.env.CONTATO_ENDERECO),
+    instagram: textoOpcional(process.env.CONTATO_INSTAGRAM),
+  },
 }

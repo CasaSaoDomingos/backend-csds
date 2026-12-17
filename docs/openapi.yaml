@@ -58,6 +58,8 @@ tags:
     description: Registro imutável das ações do sistema, só para leitura do ADMIN.
   - name: Rankings
     description: Ranking de comportamento por turma, a partir das estrelas da chamada.
+  - name: Público
+    description: Dados abertos da página institucional, sem login.
 paths:
   # ================================================================ Autenticação
   /auth/login:
@@ -2627,6 +2629,28 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
         "409": { $ref: "#/components/responses/Conflito" }
+  # ================================================================ Público
+  /publico/institucional:
+    get:
+      tags: [Público]
+      operationId: obterInstitucional
+      summary: Dados da página institucional
+      description: >-
+        Sem login. Textos fixos e totais agregados, sem nenhum dado pessoal. Limite de 60 pedidos por
+        minuto por IP. A resposta pode ser reaproveitada por 5 minutos (`Cache-Control: public, max-age=300`).
+      security: []
+      x-perfis: [público]
+      responses:
+        "200":
+          description: Dados institucionais.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Institucional" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
 components:
   securitySchemes:
     bearerAuth:
@@ -4023,3 +4047,61 @@ components:
                   id: { $ref: "#/components/schemas/Uuid" }
                   descricao: { type: string }
                   createdAt: { $ref: "#/components/schemas/DataHora" }
+
+    # ---------------------------------------------------------------- Público
+    Institucional:
+      type: object
+      additionalProperties: false
+      required: [sobre, pilares, atividades, estatisticasGerais, contato]
+      properties:
+        sobre:
+          type: object
+          additionalProperties: false
+          required: [nome, resumo, paragrafos]
+          properties:
+            nome: { type: string }
+            resumo: { type: string }
+            paragrafos: { type: array, items: { type: string } }
+        pilares:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required: [titulo, descricao]
+            properties:
+              titulo: { type: string }
+              descricao: { type: string }
+        atividades:
+          type: array
+          description: Oficinas ativas, em ordem alfabética.
+          items:
+            type: object
+            additionalProperties: false
+            required: [nome, slug, descricao]
+            properties:
+              nome: { type: string }
+              slug: { type: string }
+              descricao: { type: [string, "null"] }
+        estatisticasGerais:
+          type: object
+          additionalProperties: false
+          required: [criancasAtendidas, oficinasAtivas, turmasAtivas, diasDeAtividadePorSemana]
+          properties:
+            criancasAtendidas: { type: integer, description: "Crianças com cadastro ativo." }
+            oficinasAtivas: { type: integer }
+            turmasAtivas: { type: integer }
+            diasDeAtividadePorSemana:
+              type: integer
+              minimum: 0
+              maximum: 7
+              description: Dias da semana com horário ativo e vigente hoje, de oficina e turma ativas.
+        contato:
+          type: object
+          additionalProperties: false
+          description: Vem das variáveis CONTATO_*. O que não estiver configurado vai como null.
+          required: [email, telefone, endereco, instagram]
+          properties:
+            email: { type: [string, "null"] }
+            telefone: { type: [string, "null"] }
+            endereco: { type: [string, "null"] }
+            instagram: { type: [string, "null"] }

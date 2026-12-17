@@ -15,6 +15,7 @@ Cada documento descreve as regras e as rotas de um módulo. As permissões por p
 | Relatórios e análise social      | [analise-social.md](analise-social.md)                         | `/relatorios`                                                                     |
 | Auditoria                        | [auditoria.md](auditoria.md)                                   | `/auditoria`                                                                      |
 | Ranking de comportamento         | [ranking-comportamento.md](ranking-comportamento.md)           | `/rankings`                                                                       |
+| Página pública                   | [pagina-publica.md](pagina-publica.md)                         | `/publico`                                                                        |
 
 ## Planejado
 
