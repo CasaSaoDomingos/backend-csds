@@ -33,6 +33,8 @@ O sistema guarda dados pessoais de **crianças e adolescentes** e de suas famíl
 | Relatos de comportamento              | Todos, com a observação do contato com a família  | Só os próprios, sem a observação da coordenação             |
 | Análise social, frequência e nutrição | Sim                                               | Não                                                         |
 
+Os **outros módulos** da Casa, com a API Key, veem só o cadastro básico (nome, nascimento, ingresso, turma e situação), as oficinas ativas e a frequência. Nunca documentos, família, endereço, saúde ou dados socioeconômicos. Veja a [integração](regras-de-negocio/integracao.md).
+
 ## Dados da equipe
 
 Usuários têm nome, e-mail e telefone opcional. A lista completa de usuários é exclusiva de ADMIN. A coordenação vê o contato apenas dos professores ativos (`GET /usuarios/professores`), e o detalhe da oficina mostra só o nome dos professores.

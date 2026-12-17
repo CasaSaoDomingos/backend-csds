@@ -54,6 +54,8 @@ O `db:seed` roda dois scripts, nesta ordem:
 
 Para criar o primeiro administrador sem tocar em um usuário existente, use `npm run create-admin`: se o e-mail já existir, o script não faz nada.
 
+Para dar acesso a outro módulo, crie a API Key dele com `npm run integracao:chave -- <modulo>`. Veja a [integração](regras-de-negocio/integracao.md).
+
 Não existe cadastro público nem tela de primeiro acesso. Os demais usuários são criados por um administrador, por `POST /usuarios`. Veja o [ADR 0003](adr/0003-primeiro-admin-por-script.md).
 
 ## Desenvolvimento

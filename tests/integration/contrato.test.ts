@@ -6,6 +6,8 @@ import { resetDatabase } from "../support/database"
 import { operacoesCobertas, operacoesDocumentadas, verificarContrato } from "../support/contrato"
 import { criarUsuario, SENHA_PADRAO } from "../support/factories"
 import { emailsDeTeste } from "../../src/lib/email"
+import { gerarApiKey } from "../../src/lib/integracao"
+import { prisma } from "../../src/lib/prisma"
 
 // Percorre TODAS as rotas da API, em uma ordem que monta os dados necessários,
 // e confere cada resposta contra docs/openapi.yaml em modo estrito.
@@ -29,6 +31,7 @@ const chamar = async (
     query?: string
     body?: unknown
     status?: number
+    headers?: Record<string, string>
   } = {},
 ) => {
   const url =
@@ -41,6 +44,7 @@ const chamar = async (
   let req = request(app)[metodo.toLowerCase() as "get" | "post" | "put" | "delete"](url)
   const auth = opcoes.auth === undefined ? coordenador : opcoes.auth
   if (auth) req = req.set("Authorization", auth.auth)
+  for (const [nome, valor] of Object.entries(opcoes.headers ?? {})) req = req.set(nome, valor)
   const res = opcoes.body === undefined ? await req : await req.send(opcoes.body as object)
 
   expect(res.status, `${metodo} ${url}: ${JSON.stringify(res.body)}`).toBe(opcoes.status ?? expect.any(Number))
@@ -482,6 +486,71 @@ describe("contrato OpenAPI: todas as rotas", () => {
       params: { id },
       body: { motivo: "Correção de lançamento de estrelas." },
       status: 200,
+    })
+  })
+
+  it("integração com outros módulos", async () => {
+    const { chave, hash, prefixo } = gerarApiKey()
+    await prisma.chaveIntegracao.create({ data: { moduloOrigem: "modulo-teste", apiKeyHash: hash, prefixo } })
+    const headers = { "X-API-Key": chave }
+    const modulo = { auth: null, headers }
+
+    await chamar("GET", "/integracao/health", { ...modulo, status: 200 })
+    await chamar("GET", "/integracao/health", { auth: null, status: 401 })
+    await chamar("POST", "/integracao/auth/validar-token", {
+      auth: professor,
+      headers,
+      body: { moduloOrigem: "modulo-teste" },
+      status: 200,
+    })
+    await chamar("POST", "/integracao/auth/validar-token", {
+      ...modulo,
+      body: { moduloOrigem: "modulo-teste" },
+      status: 200,
+    })
+    await chamar("POST", "/integracao/auth/validar-token", { ...modulo, body: { moduloOrigem: "outro" }, status: 403 })
+    await chamar("POST", "/integracao/auth/validar-token", { ...modulo, body: {}, status: 400 })
+
+    const lista = await chamar("GET", "/integracao/alunos", { ...modulo, query: "status=ativo", status: 200 })
+    await chamar("GET", "/integracao/alunos", { ...modulo, query: "status=talvez", status: 400 })
+    const alunoId = lista.body.data[0]?.id ?? ids.crianca
+    await chamar("GET", "/integracao/alunos/{id}", { ...modulo, params: { id: alunoId }, status: 200 })
+    await chamar("GET", "/integracao/alunos/{id}", {
+      ...modulo,
+      params: { id: "00000000-0000-0000-0000-000000000000" },
+      status: 404,
+    })
+    await chamar("GET", "/integracao/alunos/{id}/frequencia", { ...modulo, params: { id: alunoId }, status: 200 })
+    await chamar("GET", "/integracao/alunos/{id}/frequencia", {
+      ...modulo,
+      params: { id: alunoId },
+      query: "de=2026-12-10&ate=2026-01-01",
+      status: 400,
+    })
+    await chamar("GET", "/integracao/alunos/{id}/frequencia", {
+      ...modulo,
+      params: { id: "00000000-0000-0000-0000-000000000000" },
+      status: 404,
+    })
+    await chamar("GET", "/integracao/turmas", { ...modulo, status: 200 })
+
+    const evento = {
+      moduloOrigem: "modulo-teste",
+      tipoEvento: "teste.contrato",
+      payload: { ok: true },
+      dataHora: "2026-12-17T10:30:00Z",
+    }
+    await chamar("POST", "/integracao/eventos/registrar", { ...modulo, body: { ...evento, alunoId }, status: 201 })
+    await chamar("POST", "/integracao/eventos/registrar", { ...modulo, body: { ...evento, payload: [] }, status: 400 })
+    await chamar("POST", "/integracao/eventos/registrar", {
+      ...modulo,
+      body: { ...evento, moduloOrigem: "x-y" },
+      status: 403,
+    })
+    await chamar("POST", "/integracao/eventos/registrar", {
+      ...modulo,
+      body: { ...evento, alunoId: "00000000-0000-0000-0000-000000000000" },
+      status: 404,
     })
   })
 

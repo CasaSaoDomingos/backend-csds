@@ -54,6 +54,8 @@ tags:
     description: Painel inicial, análise social, frequência e acompanhamento individual.
   - name: Domínios
     description: Opções configuráveis da ficha cadastral.
+  - name: Integração
+    description: Rotas para os outros módulos, autenticadas pela API Key do módulo (cabeçalho X-API-Key).
   - name: Parametrizações
     description: Ano letivo, limite de faltas, categorias de oficina e regras de matrícula.
   - name: Auditoria
@@ -2362,6 +2364,237 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
 
   # ================================================================ Domínios
+  /integracao/health:
+    get:
+      tags: [Integração]
+      operationId: integracaoSaude
+      summary: Saúde da API para os módulos
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      responses:
+        "200":
+          description: API no ar.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, versao, timestamp]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  versao: { type: string, example: 1.0.0 }
+                  timestamp: { $ref: "#/components/schemas/DataHora" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/auth/validar-token:
+    post:
+      tags: [Integração]
+      operationId: integracaoValidarToken
+      summary: Validar o token de um usuário do Sistema Principal
+      description: |
+        Envie a API Key em `X-API-Key` e o token do usuário em `Authorization: Bearer`. Token inválido,
+        expirado, de sessão encerrada ou de conta desativada responde 200 com `valido: false`.
+        O `moduloOrigem` precisa ser o mesmo da API Key (403).
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [moduloOrigem]
+              properties:
+                moduloOrigem: { type: string, example: nutricao-externa }
+      responses:
+        "200":
+          description: Resultado da validação.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valido, usuarioId, perfil, permissoes]
+                properties:
+                  valido: { type: boolean }
+                  usuarioId: { oneOf: [{ $ref: "#/components/schemas/Uuid" }, { type: "null" }] }
+                  perfil: { type: [string, "null"], enum: [PROFESSOR, COORDENADOR, ADMIN, null] }
+                  permissoes: { type: array, items: { type: string }, example: [painel, alunos, chamada] }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/alunos:
+    get:
+      tags: [Integração]
+      operationId: integracaoListarAlunos
+      summary: Alunos (cadastro básico)
+      description: Só os campos combinados no contrato. Nada de documentos, família, endereço ou saúde.
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      parameters:
+        - { name: turmaId, in: query, schema: { $ref: "#/components/schemas/Uuid" } }
+        - { name: status, in: query, schema: { type: string, enum: [ativo, inativo] } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de alunos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AlunoIntegracao" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/alunos/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Integração]
+      operationId: integracaoObterAluno
+      summary: Aluno, com as oficinas em que está matriculado
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      responses:
+        "200":
+          description: Aluno.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AlunoIntegracao"
+                  - type: object
+                    required: [oficinas]
+                    properties:
+                      oficinas:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, nome, inicioEm]
+                          properties:
+                            id: { $ref: "#/components/schemas/Uuid" }
+                            nome: { type: string }
+                            inicioEm: { type: string, format: date }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/alunos/{id}/frequencia:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Integração]
+      operationId: integracaoFrequenciaAluno
+      summary: Frequência consolidada do aluno
+      description: Período padrão, os últimos 12 meses. Aulas canceladas e chamadas pendentes não contam.
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      parameters:
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+      responses:
+        "200":
+          description: Frequência.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [aluno, periodo, limitePresenca, total, porOficina]
+                properties:
+                  aluno: { $ref: "#/components/schemas/Ref" }
+                  periodo:
+                    type: object
+                    required: [de, ate]
+                    properties:
+                      de: { type: string, format: date }
+                      ate: { type: string, format: date }
+                  limitePresenca: { type: integer, example: 75 }
+                  total: { $ref: "#/components/schemas/FrequenciaIntegracao" }
+                  porOficina:
+                    type: array
+                    items:
+                      allOf:
+                        - type: object
+                          required: [oficina]
+                          properties:
+                            oficina: { $ref: "#/components/schemas/Ref" }
+                        - $ref: "#/components/schemas/FrequenciaIntegracao"
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/turmas:
+    get:
+      tags: [Integração]
+      operationId: integracaoListarTurmas
+      summary: Turmas ativas, com oficinas e professores
+      description: As oficinas e os professores saem dos horários recorrentes ativos e vigentes.
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      responses:
+        "200":
+          description: Turmas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, nome, oficinas]
+                  properties:
+                    id: { $ref: "#/components/schemas/Uuid" }
+                    nome: { type: string }
+                    oficinas:
+                      type: array
+                      items:
+                        type: object
+                        required: [id, nome, professores]
+                        properties:
+                          id: { $ref: "#/components/schemas/Uuid" }
+                          nome: { type: string }
+                          professores: { type: array, items: { $ref: "#/components/schemas/Ref" } }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/eventos/registrar:
+    post:
+      tags: [Integração]
+      operationId: integracaoRegistrarEvento
+      summary: Registrar um evento vindo de outro módulo
+      description: |
+        O evento fica guardado para rastreabilidade e recebe um protocolo. O `moduloOrigem` precisa ser o
+        mesmo da API Key (403). `payload` é um objeto JSON de até 10.000 caracteres.
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [moduloOrigem, tipoEvento, payload, dataHora]
+              properties:
+                moduloOrigem: { type: string, example: nutricao-externa }
+                tipoEvento: { type: string, pattern: "^[A-Za-z0-9_.-]{2,60}$", example: avaliacao.registrada }
+                alunoId: { oneOf: [{ $ref: "#/components/schemas/Uuid" }, { type: "null" }] }
+                payload: { type: object }
+                dataHora: { type: string, format: date-time, example: "2026-12-17T10:30:00-03:00" }
+      responses:
+        "201":
+          description: Evento registrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [protocolo, recebidoEm, status]
+                properties:
+                  protocolo: { $ref: "#/components/schemas/Uuid" }
+                  recebidoEm: { $ref: "#/components/schemas/DataHora" }
+                  status: { type: string, enum: [RECEBIDO] }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
   /configuracoes/parametrizacoes:
     get:
       tags: [Parametrizações]
@@ -2785,6 +3018,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Token devolvido por `POST /auth/login`.
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API Key do módulo, criada com `npm run integracao:chave -- <modulo>`.
 
   parameters:
     Id:
@@ -2837,6 +3075,11 @@ components:
           schema: { $ref: "#/components/schemas/Erro" }
     Conflito:
       description: Conflito com dados existentes (duplicidade, vínculo ou horário).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    MuitasRequisicoes:
+      description: Muitas requisições.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Erro" }
@@ -3147,6 +3390,25 @@ components:
           required: [criancas]
           properties:
             criancas: { type: integer, description: Total de crianças vinculadas à turma. }
+    AlunoIntegracao:
+      type: object
+      required: [id, nome, dataNascimento, dataIngresso, ativo, turma]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        dataNascimento: { type: string, format: date }
+        dataIngresso: { type: [string, "null"], format: date }
+        ativo: { type: boolean }
+        turma: { oneOf: [{ $ref: "#/components/schemas/Ref" }, { type: "null" }] }
+    FrequenciaIntegracao:
+      type: object
+      required: [presentes, faltas, faltasJustificadas, taxaPresenca, frequenciaBaixa]
+      properties:
+        presentes: { type: integer }
+        faltas: { type: integer }
+        faltasJustificadas: { type: integer }
+        taxaPresenca: { type: [number, "null"], description: "% com 1 casa decimal. Sem chamada, null." }
+        frequenciaBaixa: { type: boolean }
     Parametrizacoes:
       type: object
       required:
