@@ -80,7 +80,7 @@ Todos os números são **calculados a cada requisição**, direto do banco, sem 
 - matrículas;
 - **frequência por oficina** e **frequência total** no período, cada uma com `frequenciaBaixa` (taxa abaixo de 75%). Sem chamada, não há alerta;
 - **últimas 10 chamadas** já feitas (sem pendentes e sem aulas canceladas): data, oficina, status, estrelas e se a falta foi justificada;
-- **comportamento:** média das estrelas no mês atual e no ano atual, com o número de avaliações. Presenças sem estrelas não entram;
+- **comportamento:** média das estrelas no mês atual e no ano atual, com o número de avaliações. Presenças sem estrelas não entram. Traz também as **colocações** da criança nos [rankings fechados](ranking-comportamento.md), com a turma de cada lista. Fechamentos reabertos não contam;
 - os 10 **relatos de comportamento** mais recentes, com o andamento e a observação da coordenação;
 - **índice de vulnerabilidade**, com os pontos, o nível e cada critério;
 - os 20 registros de aula mais recentes;
