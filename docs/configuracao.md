@@ -21,6 +21,10 @@ Copie `.env.example` para `.env`. O arquivo `.env` nunca é versionado.
 | `ADMIN_EMAIL`        | Para os seeds | —                                 | E-mail do primeiro administrador.                                                                  |
 | `ADMIN_SENHA`        | Para os seeds | —                                 | Senha do primeiro administrador, de 8 a 72 caracteres.                                             |
 | `TEST_DATABASE_URL`  | Não           | `DATABASE_URL` com sufixo `_test` | Banco usado por `npm test`. Veja [testes](testes.md).                                              |
+| `CONTATO_EMAIL`      | Não           | vazio                             | E-mail de contato da página pública (`GET /publico/institucional`).                                |
+| `CONTATO_TELEFONE`   | Não           | vazio                             | Telefone de contato da página pública.                                                             |
+| `CONTATO_ENDERECO`   | Não           | vazio                             | Endereço da página pública.                                                                        |
+| `CONTATO_INSTAGRAM`  | Não           | vazio                             | Instagram da página pública (ex.: `@exemplo`).                                                     |
 
 Para gerar um `JWT_SECRET`:
 
