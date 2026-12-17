@@ -100,7 +100,7 @@ export class RankingService {
         criancaId: true,
         status: true,
         comportamento: true,
-        crianca: { select: { nome: true, nomeSocial: true } },
+        crianca: { select: { nome: true } },
         sessao: { select: { turmaId: true, turma: { select: { nome: true } } } },
       },
     })
@@ -113,7 +113,7 @@ export class RankingService {
       if (!acc) {
         acc = {
           criancaId: p.criancaId,
-          nome: p.crianca.nomeSocial ?? p.crianca.nome,
+          nome: p.crianca.nome,
           turmaId: p.sessao.turmaId,
           turma: p.sessao.turma.nome,
           soma: 0,

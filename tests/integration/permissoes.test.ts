@@ -100,4 +100,23 @@ describe("crianças: o que o professor pode ver", () => {
     expect(completa.body.cpf).toBe("52998224725")
     expect(completa.body.vulnerabilidade).toBeDefined()
   })
+
+  it("professor vê o contato de emergência e as autorizações, mas não os dados da família", async () => {
+    const professor = await criarUsuario("PROFESSOR")
+    const crianca = await criarCrianca({
+      emergenciaNome: "Tia Carla",
+      autorizaUsoImagem: true,
+      medicamentoDosagem: "5 mg",
+      localTrabalhoMae: "Mercado Central",
+      nomeSocialMae: "Jo Souza",
+      telefoneFixo: "8333334444",
+    })
+
+    const res = await request(app).get(`/criancas/${crianca.id}`).set("Authorization", professor.auth)
+
+    expect(res.body).toMatchObject({ emergenciaNome: "Tia Carla", autorizaUsoImagem: true, medicamentoDosagem: "5 mg" })
+    expect(res.body).not.toHaveProperty("localTrabalhoMae")
+    expect(res.body).not.toHaveProperty("nomeSocialMae")
+    expect(res.body).not.toHaveProperty("telefoneFixo")
+  })
 })

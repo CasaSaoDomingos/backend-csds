@@ -1,22 +1,25 @@
 # Alunos, responsáveis e histórico
 
-Fonte: "Sincronize: Minuta Descritiva", o documento de regras de negócio da instituição.
+Fonte: "Sincronize: Minuta Descritiva", o documento de regras de negócio da instituição, e a ficha cadastral do aluno em papel da Casa (2026).
 
 ## Ficha cadastral
 
-| Regra                          | Implementação                                                                                                                                   |
-| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| Cadastro com ficha completa    | `POST /criancas`, com dados pessoais, sociais, família, endereço, escola, informações adicionais e saúde                                        |
-| Consentimento LGPD obrigatório | `consentimentoLgpd: true`. A data é gravada pela API. Veja [privacidade](../privacidade-lgpd.md).                                               |
-| Obrigatórios                   | `nome`, `dataNascimento`, `nomeMae`, `bairro` e `cidade`                                                                                        |
-| Datas válidas                  | Nascimento não pode ser no futuro nem antes de 1900. Ingresso não pode ser no futuro.                                                           |
-| Sim/não                        | Apenas `true` ou `false`. Qualquer outro valor retorna 400.                                                                                     |
-| Documentos e contato           | CPF com dígitos verificadores, CEP com 8 dígitos, UF válida, celular com DDD                                                                    |
-| Sem duplicidade                | Mesmo nome, nascimento e nome da mãe (sem diferenciar maiúsculas), ou mesmo CPF: 409                                                            |
-| Edição                         | `PUT /criancas/:id`, parcial, com as mesmas validações. Grava `atualizadoPor`.                                                                  |
-| Turma                          | Opcional no cadastro. Depois, muda somente por `POST /criancas/:id/transferencias`, que registra o histórico.                                   |
-| Domínios                       | Escolaridade dos pais e tipo de moradia por id. Restrições alimentares por nome, criadas se não existirem.                                      |
-| Desligamento                   | `DELETE /criancas/:id` desativa e grava `dataDesligamento`. O registro nunca é apagado ([ADR 0002](../adr/0002-desativar-em-vez-de-apagar.md)). |
+| Regra                          | Implementação                                                                                                                                                                 |
+| ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Cadastro com ficha completa    | `POST /criancas`, com os mesmos blocos da ficha em papel: dados pessoais, família, endereço, escola de origem, histórico médico, contato de emergência e termo de imagem      |
+| Nome social                    | Só dos adultos: `nomeSocialMae`, `nomeSocialPai` e `nomeSocialResponsavel`, opcionais. A criança não tem nome social (os alunos têm de 7 a 15 anos).                          |
+| Termo de imagem e deslocamento | `autorizaUsoImagem` e `autorizaDeslocamento`, separados, ambos `false` por padrão. O termo assinado fica com a Casa; a [auditoria](auditoria.md) guarda quando cada um mudou. |
+| Consentimento LGPD obrigatório | `consentimentoLgpd: true`. A data é gravada pela API. Veja [privacidade](../privacidade-lgpd.md).                                                                             |
+| Obrigatórios                   | `nome`, `dataNascimento`, `nomeMae`, `bairro` e `cidade`                                                                                                                      |
+| Datas válidas                  | Nascimento não pode ser no futuro nem antes de 1900. Ingresso não pode ser no futuro.                                                                                         |
+| Sim/não                        | Apenas `true` ou `false`. Qualquer outro valor retorna 400.                                                                                                                   |
+| Documentos e contato           | CPF com dígitos verificadores, CEP com 8 dígitos, UF válida, celular com DDD (10 ou 11 dígitos), telefone fixo com DDD (10 dígitos)                                           |
+| Endereço                       | Um endereço, o atual. Quando a família muda, a ficha é editada e a auditoria guarda o endereço anterior.                                                                      |
+| Sem duplicidade                | Mesmo nome, nascimento e nome da mãe (sem diferenciar maiúsculas), ou mesmo CPF: 409                                                                                          |
+| Edição                         | `PUT /criancas/:id`, parcial, com as mesmas validações. Grava `atualizadoPor`.                                                                                                |
+| Turma                          | Opcional no cadastro. Depois, muda somente por `POST /criancas/:id/transferencias`, que registra o histórico.                                                                 |
+| Domínios                       | Escolaridade dos pais e tipo de moradia por id. Restrições alimentares por nome, criadas se não existirem.                                                                    |
+| Desligamento                   | `DELETE /criancas/:id` desativa e grava `dataDesligamento`. O registro nunca é apagado ([ADR 0002](../adr/0002-desativar-em-vez-de-apagar.md)).                               |
 
 O professor vê a lista básica e a ficha reduzida. Veja [privacidade](../privacidade-lgpd.md#quem-vê-o-quê).
 
@@ -26,7 +29,7 @@ O professor vê a lista básica e a ficha reduzida. Veja [privacidade](../privac
 
 | Grupo     | Parâmetros                                                                                                  |
 | --------- | ----------------------------------------------------------------------------------------------------------- |
-| Busca     | `q`: nome ou nome social, sem diferenciar maiúsculas                                                        |
+| Busca     | `q`: nome, sem diferenciar maiúsculas                                                                       |
 | Filtros   | `ano`, `serie`, `bairro`, `turmaId`, `semTurma`, `ativo`, `recebeBolsaFamilia`, `possuiDeficiencia`         |
 | Ordenação | `ordenarPor`: `nome`, `idade`, `serie`, `bairro`, `dataIngresso` ou `createdAt`; `direcao`: `asc` ou `desc` |
 | Paginação | `page`, `limit`                                                                                             |

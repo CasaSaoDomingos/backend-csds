@@ -97,6 +97,25 @@ describe("o que é registrado", () => {
     expect(tudo).not.toContain("Bombinha")
   })
 
+  it("os dados do medicamento controlado entram na auditoria sem o valor", async () => {
+    const coord = await criarUsuario("COORDENADOR")
+    const criada = await request(app).post("/criancas").set("Authorization", coord.auth).send(fichaMinima)
+
+    await request(app)
+      .put(`/criancas/${criada.body.crianca.id}`)
+      .set("Authorization", coord.auth)
+      .send({ medicamentoControlado: "Remédio Y", medicamentoDosagem: "10 mg", providenciasTratamento: "Repouso" })
+      .expect(200)
+
+    const edicao = await prisma.auditoria.findFirstOrThrow({ where: { entidade: "crianca", acao: "EDITAR" } })
+    expect(edicao.alteracoes).toEqual({
+      medicamentoControlado: { sensivel: true },
+      medicamentoDosagem: { sensivel: true },
+      providenciasTratamento: { sensivel: true },
+    })
+    expect(await todasAsLinhas()).not.toContain("Remédio Y")
+  })
+
   it("nenhuma senha nem hash vai para a auditoria", async () => {
     const admin = await criarUsuario("ADMIN")
     const senha = "senha-secreta-123"
