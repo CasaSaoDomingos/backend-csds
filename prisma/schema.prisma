@@ -81,6 +81,7 @@ model Usuario {
   relatosLidos              RelatorioComportamento[] @relation("RelatoLidoPor")
   relatosContatados         RelatorioComportamento[] @relation("RelatoContatoPor")
   sessoes                   SessaoUsuario[]
+  tokensRecuperacao         TokenRecuperacaoSenha[]
 
   fechamentosRankingCriados   FechamentoRanking[] @relation("FechamentoRankingCriadoPor")
   fechamentosRankingReabertos FechamentoRanking[] @relation("FechamentoRankingReabertoPor")
@@ -105,6 +106,20 @@ model Usuario {
 // Sessão de login: guarda só o hash do refresh token. Cada renovação cria uma linha nova
 // da mesma família (um login) e marca a anterior como usada. Reusar um token já usado
 // revoga a família inteira. Revogar = logout, troca de senha ou desativação do usuário.
+// Pedido de "esqueci minha senha": token de uso único, guardado só como hash SHA-256.
+model TokenRecuperacaoSenha {
+  id        String    @id @default(uuid())
+  usuarioId String
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @db.VarChar(64)
+  expiraEm  DateTime
+  usadoEm   DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([usuarioId])
+  @@map("tokens_recuperacao_senha")
+}
+
 model SessaoUsuario {
   id         String    @id @default(uuid())
   familiaId  String    @db.VarChar(36)

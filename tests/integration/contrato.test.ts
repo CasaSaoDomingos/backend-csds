@@ -76,6 +76,13 @@ describe("contrato OpenAPI: todas as rotas", () => {
       body: { refreshToken: renovada.body.refreshToken },
       status: 200,
     })
+    await chamar("POST", "/auth/esqueci-senha", { auth: null, body: { email: professor.usuario.email }, status: 200 })
+    await chamar("POST", "/auth/esqueci-senha", { auth: null, body: {}, status: 400 })
+    await chamar("POST", "/auth/redefinir-senha", {
+      auth: null,
+      body: { tokenRecuperacao: "inexistente", novaSenha: "senha-nova-123", confirmarSenha: "senha-nova-123" },
+      status: 400,
+    })
     await chamar("GET", "/auth/me", { status: 200 })
     await chamar("GET", "/auth/me", { auth: null, status: 401 })
 
