@@ -135,8 +135,8 @@ model Turma {
   sessoes            SessaoOficina[]
   horarios           HorarioRecorrente[]
   diasNaoLetivos     DiaNaoLetivo[]
-  transferenciasDe   TransferenciaTurma[] @relation("TransferenciaDe")
-  transferenciasPara TransferenciaTurma[] @relation("TransferenciaPara")
+  transferenciasDe   TransferenciaTurma[]    @relation("TransferenciaDe")
+  transferenciasPara TransferenciaTurma[]    @relation("TransferenciaPara")
   fechamentosRanking FechamentoRankingItem[]
 
   createdAt DateTime @default(now())
@@ -148,7 +148,6 @@ model Turma {
 model Crianca {
   id             String   @id @default(uuid())
   nome           String
-  nomeSocial     String?
   dataNascimento DateTime @db.Date
   ativo          Boolean  @default(true)
 
@@ -177,26 +176,36 @@ model Crianca {
 
   // Informações familiares. Obrigatório na API: nomeMae (colunas opcionais só para
   // aceitar registros antigos, que precisam ser completados na próxima edição).
+  // Nome social: só dos adultos (mãe, pai e responsável), nunca da criança.
   nomeMae               String?       @db.VarChar(150)
+  nomeSocialMae         String?       @db.VarChar(150)
   escolaridadeMaeId     String?
   escolaridadeMae       Escolaridade? @relation("EscolaridadeMae", fields: [escolaridadeMaeId], references: [id], onDelete: SetNull)
   profissaoMae          String?       @db.VarChar(100)
+  localTrabalhoMae      String?       @db.VarChar(150)
   nomePai               String?       @db.VarChar(150)
+  nomeSocialPai         String?       @db.VarChar(150)
   escolaridadePaiId     String?
   escolaridadePai       Escolaridade? @relation("EscolaridadePai", fields: [escolaridadePaiId], references: [id], onDelete: SetNull)
   profissaoPai          String?       @db.VarChar(100)
+  localTrabalhoPai      String?       @db.VarChar(150)
   responsavelNome       String?       @db.VarChar(150)
+  nomeSocialResponsavel String?       @db.VarChar(150)
   parentescoResponsavel String?       @db.VarChar(40)
+  resideCom             String?       @db.VarChar(150)
   totalPessoasCasa      Int?
   tipoMoradiaId         String?
   tipoMoradia           TipoMoradia?  @relation(fields: [tipoMoradiaId], references: [id], onDelete: SetNull)
 
   // Endereço residencial (obrigatório na API: bairro e cidade)
   rua             String? @db.VarChar(150)
+  numero          String? @db.VarChar(10)
   bairro          String? @db.VarChar(100)
   cidade          String? @db.VarChar(100)
   uf              String? @db.VarChar(2)
   cep             String? @db.VarChar(8)
+  zonaRural       Boolean @default(false)
+  telefoneFixo    String? @db.VarChar(10)
   telefoneCelular String? @db.VarChar(11)
 
   // Informações educacionais
@@ -210,14 +219,27 @@ model Crianca {
   pessoasAutorizadasBuscar String? @db.Text
   irmaosGemeos             String? @db.Text
 
+  // Termo de autorização de uso de imagem e de deslocamento fora do projeto.
+  autorizaUsoImagem    Boolean @default(false)
+  autorizaDeslocamento Boolean @default(false)
+
+  // Contato de emergência, quando os pais ou responsáveis não forem localizados.
+  emergenciaNome       String? @db.VarChar(150)
+  emergenciaParentesco String? @db.VarChar(40)
+  emergenciaTelefones  String? @db.VarChar(150)
+
   // Histórico médico
   convenioMedico             String?                     @db.VarChar(100)
   hipertensao                Boolean                     @default(false)
   diabetes                   Boolean                     @default(false)
   asma                       Boolean                     @default(false)
   tratamentoMedico           String?                     @db.Text
+  providenciasTratamento     String?                     @db.Text
   restricaoMedicamentos      String?                     @db.Text
   usoMedicamentosControlados Boolean                     @default(false)
+  medicamentoControlado      String?                     @db.VarChar(150)
+  medicamentoDosagem         String?                     @db.VarChar(100)
+  medicamentoHorario         String?                     @db.VarChar(100)
   restricoesAlimentares      CriancaRestricaoAlimentar[]
 
   // Auditoria: quem cadastrou, quem alterou por último e quando.

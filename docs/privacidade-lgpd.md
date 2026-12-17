@@ -9,14 +9,16 @@ O sistema guarda dados pessoais de **crianças e adolescentes** e de suas famíl
 
 ## Dados por categoria
 
-| Categoria          | Campos                                                                                         | Sensível |
-| ------------------ | ---------------------------------------------------------------------------------------------- | -------- |
-| Identificação      | nome, nome social, nascimento, CPF, RG, naturalidade                                           | —        |
-| Contato e endereço | rua, bairro, cidade, CEP, telefone, responsáveis                                               | —        |
-| Socioeconômicos    | Bolsa Família, escolaridade e profissão dos pais, pessoas na casa, tipo de moradia, transporte | —        |
-| Raça/cor           | `corRaca`                                                                                      | **Sim**  |
-| Saúde              | deficiência, condições médicas, medicamentos, restrições alimentares, convênio, peso e altura  | **Sim**  |
-| Acompanhamento     | histórico, presenças, registros de aula, justificativas                                        | —        |
+| Categoria          | Campos                                                                                                            | Sensível |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------- | -------- |
+| Identificação      | nome, nascimento, CPF, RG, naturalidade                                                                           | —        |
+| Contato e endereço | rua, número, bairro, cidade, CEP, zona rural, telefones, responsáveis, contato de emergência                      | —        |
+| Família            | nome e nome social dos pais e do responsável, com quem reside                                                     | —        |
+| Socioeconômicos    | Bolsa Família, escolaridade, profissão e local de trabalho dos pais, pessoas na casa, tipo de moradia, transporte | —        |
+| Imagem             | autorização de uso de imagem e de deslocamento fora do projeto                                                    | —        |
+| Raça/cor           | `corRaca`                                                                                                         | **Sim**  |
+| Saúde              | deficiência, condições médicas, medicamentos, restrições alimentares, convênio, peso e altura                     | **Sim**  |
+| Acompanhamento     | histórico, presenças, registros de aula, justificativas                                                           | —        |
 
 ## Quem vê o quê
 
@@ -26,6 +28,8 @@ O sistema guarda dados pessoais de **crianças e adolescentes** e de suas famíl
 | Ficha                                 | Completa, com índice de vulnerabilidade           | Reduzida: **sem** CPF, RG, endereço e dados socioeconômicos |
 | Saúde e restrições                    | Sim                                               | **Sim**, por segurança durante as atividades                |
 | Responsáveis e quem pode buscar       | Sim                                               | Sim                                                         |
+| Contato de emergência                 | Sim                                               | Sim                                                         |
+| Autorização de imagem e deslocamento  | Sim                                               | Sim, para saber se pode fotografar ou levar a passeios      |
 | Relatos de comportamento              | Todos, com a observação do contato com a família  | Só os próprios, sem a observação da coordenação             |
 | Análise social, frequência e nutrição | Sim                                               | Não                                                         |
 

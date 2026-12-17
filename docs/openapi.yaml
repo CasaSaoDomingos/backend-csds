@@ -662,7 +662,7 @@ paths:
         - {
             name: q,
             in: query,
-            description: "Nome ou nome social, sem diferenciar maiúsculas.",
+            description: "Nome, sem diferenciar maiúsculas.",
             schema: { type: string },
           }
         - {
@@ -3124,11 +3124,10 @@ components:
     CriancaListaBasica:
       description: Item da listagem para o professor.
       type: object
-      required: [id, nome, nomeSocial, dataNascimento, serie, ativo, turmaId, turma, createdAt, idade]
+      required: [id, nome, dataNascimento, serie, ativo, turmaId, turma, createdAt, idade]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         nome: { type: string }
-        nomeSocial: { type: [string, "null"] }
         dataNascimento: { $ref: "#/components/schemas/Data" }
         serie: { type: [string, "null"] }
         ativo: { type: boolean }
@@ -3157,8 +3156,12 @@ components:
         - diabetes
         - asma
         - tratamentoMedico
+        - providenciasTratamento
         - restricaoMedicamentos
         - usoMedicamentosControlados
+        - medicamentoControlado
+        - medicamentoDosagem
+        - medicamentoHorario
         - restricoesAlimentares
       properties:
         possuiDeficiencia: { type: boolean }
@@ -3168,16 +3171,31 @@ components:
         diabetes: { type: boolean }
         asma: { type: boolean }
         tratamentoMedico: { type: [string, "null"] }
+        providenciasTratamento: { type: [string, "null"] }
         restricaoMedicamentos: { type: [string, "null"] }
         usoMedicamentosControlados: { type: boolean }
+        medicamentoControlado: { type: [string, "null"] }
+        medicamentoDosagem: { type: [string, "null"] }
+        medicamentoHorario: { type: [string, "null"] }
         restricoesAlimentares:
           type: array
           items: { $ref: "#/components/schemas/Ref" }
+    CriancaCuidado:
+      description: Autorizações do termo de imagem e o contato de emergência. O professor também vê.
+      type: object
+      required: [autorizaUsoImagem, autorizaDeslocamento, emergenciaNome, emergenciaParentesco, emergenciaTelefones]
+      properties:
+        autorizaUsoImagem: { type: boolean }
+        autorizaDeslocamento: { type: boolean }
+        emergenciaNome: { type: [string, "null"] }
+        emergenciaParentesco: { type: [string, "null"] }
+        emergenciaTelefones: { type: [string, "null"] }
     CriancaDetalheProfessor:
       description: Ficha reduzida (sem CPF, RG, endereço e dados socioeconômicos).
       allOf:
         - $ref: "#/components/schemas/CriancaListaBasica"
         - $ref: "#/components/schemas/CriancaSaude"
+        - $ref: "#/components/schemas/CriancaCuidado"
         - type: object
           required: [pessoasAutorizadasBuscar, responsaveis]
           properties:
@@ -3214,6 +3232,7 @@ components:
       allOf:
         - $ref: "#/components/schemas/CriancaListaCoordenacao"
         - $ref: "#/components/schemas/CriancaSaude"
+        - $ref: "#/components/schemas/CriancaCuidado"
         - type: object
           required:
             - dataDesligamento
@@ -3228,19 +3247,28 @@ components:
             - municipioNascimento
             - ufNascimento
             - nomeMae
+            - nomeSocialMae
             - escolaridadeMae
             - profissaoMae
+            - localTrabalhoMae
             - nomePai
+            - nomeSocialPai
             - escolaridadePai
             - profissaoPai
+            - localTrabalhoPai
             - responsavelNome
+            - nomeSocialResponsavel
             - parentescoResponsavel
+            - resideCom
             - totalPessoasCasa
             - tipoMoradia
             - rua
+            - numero
             - cidade
             - uf
             - cep
+            - zonaRural
+            - telefoneFixo
             - telefoneCelular
             - escolaOrigem
             - cidadeEscola
@@ -3266,13 +3294,19 @@ components:
             municipioNascimento: { type: [string, "null"] }
             ufNascimento: { type: [string, "null"] }
             nomeMae: { type: [string, "null"] }
+            nomeSocialMae: { type: [string, "null"] }
             escolaridadeMae: { $ref: "#/components/schemas/EscolaridadeResumo" }
             profissaoMae: { type: [string, "null"] }
+            localTrabalhoMae: { type: [string, "null"] }
             nomePai: { type: [string, "null"] }
+            nomeSocialPai: { type: [string, "null"] }
             escolaridadePai: { $ref: "#/components/schemas/EscolaridadeResumo" }
             profissaoPai: { type: [string, "null"] }
+            localTrabalhoPai: { type: [string, "null"] }
             responsavelNome: { type: [string, "null"] }
+            nomeSocialResponsavel: { type: [string, "null"] }
             parentescoResponsavel: { type: [string, "null"] }
+            resideCom: { type: [string, "null"] }
             totalPessoasCasa: { type: [integer, "null"] }
             tipoMoradia:
               oneOf:
@@ -3284,9 +3318,12 @@ components:
                     precaria: { type: boolean }
                 - type: "null"
             rua: { type: [string, "null"] }
+            numero: { type: [string, "null"] }
             cidade: { type: [string, "null"] }
             uf: { type: [string, "null"] }
             cep: { type: [string, "null"] }
+            zonaRural: { type: boolean }
+            telefoneFixo: { type: [string, "null"], description: "Somente dígitos, com DDD." }
             telefoneCelular: { type: [string, "null"] }
             escolaOrigem: { type: [string, "null"] }
             cidadeEscola: { type: [string, "null"] }
@@ -3313,7 +3350,6 @@ components:
       properties:
         consentimentoLgpd: { type: boolean, description: Obrigatório e igual a `true` no cadastro. }
         nome: { type: string, minLength: 2, maxLength: 150 }
-        nomeSocial: { type: [string, "null"], maxLength: 150 }
         dataNascimento: { type: string, format: date }
         dataIngresso: { type: string, format: date, description: Somente no cadastro. Padrão é hoje. }
         turmaId: { type: [string, "null"], description: "Somente no cadastro. Depois, use a transferência." }
@@ -3330,20 +3366,29 @@ components:
         possuiDeficiencia: { type: boolean }
         descricaoDeficiencia: { type: [string, "null"], maxLength: 1000 }
         nomeMae: { type: string, minLength: 2, maxLength: 150 }
+        nomeSocialMae: { type: [string, "null"], maxLength: 150 }
         escolaridadeMaeId: { type: [string, "null"] }
         profissaoMae: { type: [string, "null"], maxLength: 100 }
+        localTrabalhoMae: { type: [string, "null"], maxLength: 150 }
         nomePai: { type: [string, "null"], maxLength: 150 }
+        nomeSocialPai: { type: [string, "null"], maxLength: 150 }
         escolaridadePaiId: { type: [string, "null"] }
         profissaoPai: { type: [string, "null"], maxLength: 100 }
+        localTrabalhoPai: { type: [string, "null"], maxLength: 150 }
         responsavelNome: { type: [string, "null"], maxLength: 150 }
+        nomeSocialResponsavel: { type: [string, "null"], maxLength: 150 }
         parentescoResponsavel: { type: [string, "null"], maxLength: 40 }
+        resideCom: { type: [string, "null"], maxLength: 150 }
         totalPessoasCasa: { type: [integer, "null"], minimum: 1, maximum: 30 }
         tipoMoradiaId: { type: [string, "null"] }
         rua: { type: [string, "null"], maxLength: 150 }
+        numero: { type: [string, "null"], maxLength: 10 }
         bairro: { type: string, minLength: 2, maxLength: 100 }
         cidade: { type: string, minLength: 2, maxLength: 100 }
         uf: { type: [string, "null"] }
         cep: { type: [string, "null"] }
+        zonaRural: { type: boolean }
+        telefoneFixo: { type: [string, "null"], description: 10 dígitos com DDD. }
         telefoneCelular: { type: [string, "null"] }
         escolaOrigem: { type: [string, "null"], maxLength: 150 }
         cidadeEscola: { type: [string, "null"], maxLength: 100 }
@@ -3352,13 +3397,22 @@ components:
         precisaTransporteEscolar: { type: boolean }
         pessoasAutorizadasBuscar: { type: [string, "null"] }
         irmaosGemeos: { type: [string, "null"], maxLength: 1000 }
+        autorizaUsoImagem: { type: boolean, description: Termo de uso de imagem. }
+        autorizaDeslocamento: { type: boolean, description: Termo de deslocamento fora das dependências do projeto. }
+        emergenciaNome: { type: [string, "null"], maxLength: 150 }
+        emergenciaParentesco: { type: [string, "null"], maxLength: 40 }
+        emergenciaTelefones: { type: [string, "null"], maxLength: 150 }
         convenioMedico: { type: [string, "null"], maxLength: 100 }
         hipertensao: { type: boolean }
         diabetes: { type: boolean }
         asma: { type: boolean }
         tratamentoMedico: { type: [string, "null"], maxLength: 1000 }
+        providenciasTratamento: { type: [string, "null"], maxLength: 1000 }
         restricaoMedicamentos: { type: [string, "null"], maxLength: 1000 }
         usoMedicamentosControlados: { type: boolean }
+        medicamentoControlado: { type: [string, "null"], maxLength: 150 }
+        medicamentoDosagem: { type: [string, "null"], maxLength: 100 }
+        medicamentoHorario: { type: [string, "null"], maxLength: 100 }
         restricoesAlimentares:
           type: array
           description: Nomes das restrições. As que não existem são criadas.

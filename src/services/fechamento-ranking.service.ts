@@ -32,7 +32,7 @@ const itemSelect = {
   media: true,
   avaliacoes: true,
   taxaPresenca: true,
-  crianca: { select: { nome: true, nomeSocial: true } },
+  crianca: { select: { nome: true } },
 } satisfies Prisma.FechamentoRankingItemSelect
 
 export class FechamentoRankingService {
@@ -202,7 +202,7 @@ export class FechamentoRankingService {
       turma.ranking.push({
         posicao: item.posicao,
         criancaId: item.criancaId,
-        nome: item.crianca.nomeSocial ?? item.crianca.nome,
+        nome: item.crianca.nome,
         media: item.media,
         avaliacoes: item.avaliacoes,
         taxaPresenca: item.taxaPresenca,

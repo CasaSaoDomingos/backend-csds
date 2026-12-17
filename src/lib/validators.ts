@@ -228,6 +228,17 @@ export const validateOptionalCelular = (value: unknown): string | null => {
   return validateCelular(value)
 }
 
+// Telefone fixo: 10 dígitos (DDD + 8). Vazio limpa o campo.
+export const validateOptionalTelefoneFixo = (value: unknown): string | null => {
+  if (value === undefined || value === null) return null
+  const digits = typeof value === "string" ? value.replace(/\D/g, "") : ""
+  if (typeof value === "string" && digits.length === 0) return null
+  if (digits.length !== 10) {
+    throw new AppError("O telefone fixo deve ter 10 dígitos (com DDD).", 400)
+  }
+  return digits
+}
+
 export const validateOptionalInt = (value: unknown, label: string, min: number, max: number): number | null => {
   if (value === undefined || value === null || value === "") return null
   if (typeof value !== "number" || !Number.isInteger(value) || value < min || value > max) {
