@@ -54,6 +54,10 @@ tags:
     description: Painel inicial, análise social, frequência e acompanhamento individual.
   - name: Domínios
     description: Opções configuráveis da ficha cadastral.
+  - name: Integração
+    description: Rotas para os outros módulos, autenticadas pela API Key do módulo (cabeçalho X-API-Key).
+  - name: Parametrizações
+    description: Ano letivo, limite de faltas, categorias de oficina e regras de matrícula.
   - name: Auditoria
     description: Registro imutável das ações do sistema, só para leitura do ADMIN.
   - name: Rankings
@@ -163,6 +167,65 @@ paths:
               required: [refreshToken]
               properties:
                 refreshToken: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+  /auth/esqueci-senha:
+    post:
+      tags: [Autenticação]
+      operationId: esqueciSenha
+      summary: Pedir o link de redefinição de senha
+      description: |
+        Envia por e-mail um link de uso único para redefinir a senha (válido por `RECUPERACAO_SENHA_MINUTOS`, padrão 30).
+        Responde sempre a mesma mensagem, exista o e-mail ou não, para não revelar quem tem conta.
+        Contas desativadas não recebem o link. Um pedido novo invalida os links anteriores.
+        Aceita 5 pedidos a cada 15 minutos por IP.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 254 }
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+  /auth/redefinir-senha:
+    post:
+      tags: [Autenticação]
+      operationId: redefinirSenha
+      summary: Redefinir a senha com o link do e-mail
+      description: |
+        Troca a senha usando o token do link. O token vale uma vez; link usado, expirado, substituído por
+        um pedido novo ou de conta desativada responde 400. Todas as sessões abertas do usuário são encerradas.
+        Aceita 10 tentativas a cada 15 minutos por IP.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tokenRecuperacao, novaSenha, confirmarSenha]
+              properties:
+                tokenRecuperacao: { type: string, maxLength: 512 }
+                novaSenha: { type: string, minLength: 8, maxLength: 72 }
+                confirmarSenha: { type: string }
       responses:
         "200": { $ref: "#/components/responses/Mensagem" }
         "400": { $ref: "#/components/responses/ErroValidacao" }
@@ -456,6 +519,7 @@ paths:
                 nome: { type: string }
                 descricao: { type: [string, "null"] }
                 local: { type: [string, "null"], maxLength: 150, description: "Onde a oficina acontece." }
+                categoria: { type: [string, "null"], description: "Uma das categorias das parametrizações." }
       responses:
         "201":
           description: Oficina criada.
@@ -504,6 +568,11 @@ paths:
                 nome: { type: string }
                 descricao: { type: [string, "null"] }
                 local: { type: [string, "null"], maxLength: 150, description: "null ou vazio apaga." }
+                categoria:
+                  {
+                    type: [string, "null"],
+                    description: "Uma das categorias das parametrizações. null ou vazio apaga.",
+                  }
                 ativa: { type: boolean }
       responses:
         "200":
@@ -2030,6 +2099,231 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
 
+  /nutricao/planos:
+    get:
+      tags: [Nutrição]
+      operationId: listarPlanosAlimentares
+      summary: Listar planos alimentares
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: ativo, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Planos, do ativo para o mais antigo.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PlanoAlimentar" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    post:
+      tags: [Nutrição]
+      operationId: criarPlanoAlimentar
+      summary: Criar plano alimentar (encerra o ativo anterior)
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId, orientacoes]
+              properties:
+                criancaId: { type: string }
+                orientacoes: { type: string, minLength: 10, maxLength: 5000 }
+                restricoes: { type: [string, "null"], maxLength: 2000 }
+                vigenteDe: { $ref: "#/components/schemas/Data" }
+                vigenteAte: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+      responses:
+        "201":
+          description: Plano criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, plano]
+                properties:
+                  message: { type: string }
+                  plano: { $ref: "#/components/schemas/PlanoAlimentar" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /nutricao/planos/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: editarPlanoAlimentar
+      summary: Editar o plano ativo
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orientacoes: { type: string, minLength: 10, maxLength: 5000 }
+                restricoes: { type: [string, "null"], maxLength: 2000 }
+                vigenteDe: { $ref: "#/components/schemas/Data" }
+                vigenteAte: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+      responses:
+        "200":
+          description: Plano atualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, plano]
+                properties:
+                  message: { type: string }
+                  plano: { $ref: "#/components/schemas/PlanoAlimentar" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /nutricao/planos/{id}/encerramento:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: encerrarPlanoAlimentar
+      summary: Encerrar o plano ativo
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Plano encerrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, plano]
+                properties:
+                  message: { type: string }
+                  plano: { $ref: "#/components/schemas/PlanoAlimentar" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /nutricao/metas:
+    get:
+      tags: [Nutrição]
+      operationId: listarMetasNutricionais
+      summary: Listar metas com o progresso
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: situacao, in: query, schema: { $ref: "#/components/schemas/SituacaoMetaNutricional" } }
+      responses:
+        "200":
+          description: Metas, das em andamento para as encerradas.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/MetaNutricional" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    post:
+      tags: [Nutrição]
+      operationId: criarMetaNutricional
+      summary: Criar meta de peso ou IMC
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId, tipo, valorAlvo, prazo]
+              properties:
+                criancaId: { type: string }
+                tipo: { type: string, enum: [PESO, IMC] }
+                valorAlvo: { type: number, description: "PESO de 2 a 200 kg; IMC de 8 a 60." }
+                prazo: { $ref: "#/components/schemas/Data" }
+                observacao: { type: [string, "null"], maxLength: 2000 }
+      responses:
+        "201":
+          description: Meta criada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, meta]
+                properties:
+                  message: { type: string }
+                  meta: { $ref: "#/components/schemas/MetaNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /nutricao/metas/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: editarMetaNutricional
+      summary: Editar uma meta em andamento
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                valorAlvo: { type: number, description: "PESO de 2 a 200 kg; IMC de 8 a 60." }
+                prazo: { $ref: "#/components/schemas/Data" }
+                observacao: { type: [string, "null"], maxLength: 2000 }
+      responses:
+        "200":
+          description: Meta atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, meta]
+                properties:
+                  message: { type: string }
+                  meta: { $ref: "#/components/schemas/MetaNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /nutricao/metas/{id}/encerramento:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: encerrarMetaNutricional
+      summary: Encerrar a meta com a situação final
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [situacao]
+              properties:
+                situacao: { type: string, enum: [ATINGIDA, NAO_ATINGIDA, CANCELADA] }
+                observacao: { type: [string, "null"], maxLength: 2000 }
+      responses:
+        "200":
+          description: Meta encerrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, meta]
+                properties:
+                  message: { type: string }
+                  meta: { $ref: "#/components/schemas/MetaNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+
   # ================================================================ Relatórios
   /relatorios/dashboard:
     get:
@@ -2295,6 +2589,302 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
 
   # ================================================================ Domínios
+  /integracao/health:
+    get:
+      tags: [Integração]
+      operationId: integracaoSaude
+      summary: Saúde da API para os módulos
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      responses:
+        "200":
+          description: API no ar.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, versao, timestamp]
+                properties:
+                  status: { type: string, enum: [ok] }
+                  versao: { type: string, example: 1.0.0 }
+                  timestamp: { $ref: "#/components/schemas/DataHora" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/auth/validar-token:
+    post:
+      tags: [Integração]
+      operationId: integracaoValidarToken
+      summary: Validar o token de um usuário do Sistema Principal
+      description: |
+        Envie a API Key em `X-API-Key` e o token do usuário em `Authorization: Bearer`. Token inválido,
+        expirado, de sessão encerrada ou de conta desativada responde 200 com `valido: false`.
+        O `moduloOrigem` precisa ser o mesmo da API Key (403).
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [moduloOrigem]
+              properties:
+                moduloOrigem: { type: string, example: nutricao-externa }
+      responses:
+        "200":
+          description: Resultado da validação.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [valido, usuarioId, perfil, permissoes]
+                properties:
+                  valido: { type: boolean }
+                  usuarioId: { oneOf: [{ $ref: "#/components/schemas/Uuid" }, { type: "null" }] }
+                  perfil: { type: [string, "null"], enum: [PROFESSOR, COORDENADOR, ADMIN, null] }
+                  permissoes: { type: array, items: { type: string }, example: [painel, alunos, chamada] }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/alunos:
+    get:
+      tags: [Integração]
+      operationId: integracaoListarAlunos
+      summary: Alunos (cadastro básico)
+      description: Só os campos combinados no contrato. Nada de documentos, família, endereço ou saúde.
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      parameters:
+        - { name: turmaId, in: query, schema: { $ref: "#/components/schemas/Uuid" } }
+        - { name: status, in: query, schema: { type: string, enum: [ativo, inativo] } }
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Página de alunos.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, meta]
+                properties:
+                  data: { type: array, items: { $ref: "#/components/schemas/AlunoIntegracao" } }
+                  meta: { $ref: "#/components/schemas/Paginacao" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/alunos/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Integração]
+      operationId: integracaoObterAluno
+      summary: Aluno, com as oficinas em que está matriculado
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      responses:
+        "200":
+          description: Aluno.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/AlunoIntegracao"
+                  - type: object
+                    required: [oficinas]
+                    properties:
+                      oficinas:
+                        type: array
+                        items:
+                          type: object
+                          required: [id, nome, inicioEm]
+                          properties:
+                            id: { $ref: "#/components/schemas/Uuid" }
+                            nome: { type: string }
+                            inicioEm: { type: string, format: date }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/alunos/{id}/frequencia:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Integração]
+      operationId: integracaoFrequenciaAluno
+      summary: Frequência consolidada do aluno
+      description: Período padrão, os últimos 12 meses. Aulas canceladas e chamadas pendentes não contam.
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      parameters:
+        - $ref: "#/components/parameters/De"
+        - $ref: "#/components/parameters/Ate"
+      responses:
+        "200":
+          description: Frequência.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [aluno, periodo, limitePresenca, total, porOficina]
+                properties:
+                  aluno: { $ref: "#/components/schemas/Ref" }
+                  periodo:
+                    type: object
+                    required: [de, ate]
+                    properties:
+                      de: { type: string, format: date }
+                      ate: { type: string, format: date }
+                  limitePresenca: { type: integer, example: 75 }
+                  total: { $ref: "#/components/schemas/FrequenciaIntegracao" }
+                  porOficina:
+                    type: array
+                    items:
+                      allOf:
+                        - type: object
+                          required: [oficina]
+                          properties:
+                            oficina: { $ref: "#/components/schemas/Ref" }
+                        - $ref: "#/components/schemas/FrequenciaIntegracao"
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/turmas:
+    get:
+      tags: [Integração]
+      operationId: integracaoListarTurmas
+      summary: Turmas ativas, com oficinas e professores
+      description: As oficinas e os professores saem dos horários recorrentes ativos e vigentes.
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      responses:
+        "200":
+          description: Turmas.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, nome, oficinas]
+                  properties:
+                    id: { $ref: "#/components/schemas/Uuid" }
+                    nome: { type: string }
+                    oficinas:
+                      type: array
+                      items:
+                        type: object
+                        required: [id, nome, professores]
+                        properties:
+                          id: { $ref: "#/components/schemas/Uuid" }
+                          nome: { type: string }
+                          professores: { type: array, items: { $ref: "#/components/schemas/Ref" } }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /integracao/eventos/registrar:
+    post:
+      tags: [Integração]
+      operationId: integracaoRegistrarEvento
+      summary: Registrar um evento vindo de outro módulo
+      description: |
+        O evento fica guardado para rastreabilidade e recebe um protocolo. O `moduloOrigem` precisa ser o
+        mesmo da API Key (403). `payload` é um objeto JSON de até 10.000 caracteres.
+      security: [{ apiKeyAuth: [] }]
+      x-perfis: [módulo (API Key)]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [moduloOrigem, tipoEvento, payload, dataHora]
+              properties:
+                moduloOrigem: { type: string, example: nutricao-externa }
+                tipoEvento: { type: string, pattern: "^[A-Za-z0-9_.-]{2,60}$", example: avaliacao.registrada }
+                alunoId: { oneOf: [{ $ref: "#/components/schemas/Uuid" }, { type: "null" }] }
+                payload: { type: object }
+                dataHora: { type: string, format: date-time, example: "2026-12-17T10:30:00-03:00" }
+      responses:
+        "201":
+          description: Evento registrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [protocolo, recebidoEm, status]
+                properties:
+                  protocolo: { $ref: "#/components/schemas/Uuid" }
+                  recebidoEm: { $ref: "#/components/schemas/DataHora" }
+                  status: { type: string, enum: [RECEBIDO] }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "429": { $ref: "#/components/responses/MuitasRequisicoes" }
+  /configuracoes/parametrizacoes:
+    get:
+      tags: [Parametrizações]
+      operationId: obterParametrizacoes
+      summary: Parametrizações do sistema
+      description: Valores atuais. Sem nada salvo, devolve os padrões (25% de faltas e regras de matrícula vazias).
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Parametrizações.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [parametros]
+                properties:
+                  parametros: { $ref: "#/components/schemas/Parametrizacoes" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    put:
+      tags: [Parametrizações]
+      operationId: atualizarParametrizacoes
+      summary: Alterar as parametrizações
+      description: |
+        Atualização parcial: só muda o que vier no corpo, e `null` apaga um valor opcional.
+        Remover da lista uma categoria em uso por alguma oficina responde 409. Toda alteração entra na auditoria.
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                anoLetivo:
+                  type: object
+                  properties:
+                    inicio: { type: [string, "null"], format: date }
+                    fim: { type: [string, "null"], format: date }
+                limiteFaltas: { type: integer, minimum: 0, maximum: 100, description: "% de faltas tolerado." }
+                categoriasOficina:
+                  type: array
+                  maxItems: 30
+                  items: { type: string, minLength: 2, maxLength: 60 }
+                regrasMatricula:
+                  type: object
+                  properties:
+                    idadeMinima: { type: [integer, "null"], minimum: 0, maximum: 25 }
+                    idadeMaxima: { type: [integer, "null"], minimum: 0, maximum: 25 }
+                    maxOficinasPorCrianca: { type: [integer, "null"], minimum: 1, maximum: 20 }
+      responses:
+        "200":
+          description: Parametrizações atualizadas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, parametros]
+                properties:
+                  message: { type: string }
+                  parametros: { $ref: "#/components/schemas/Parametrizacoes" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "409": { $ref: "#/components/responses/Conflito" }
   /dominios:
     get:
       tags: [Domínios]
@@ -2653,6 +3243,11 @@ components:
       scheme: bearer
       bearerFormat: JWT
       description: Token devolvido por `POST /auth/login`.
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API Key do módulo, criada com `npm run integracao:chave -- <modulo>`.
 
   parameters:
     Id:
@@ -2705,6 +3300,11 @@ components:
           schema: { $ref: "#/components/schemas/Erro" }
     Conflito:
       description: Conflito com dados existentes (duplicidade, vínculo ou horário).
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/Erro" }
+    MuitasRequisicoes:
+      description: Muitas requisições.
       content:
         application/json:
           schema: { $ref: "#/components/schemas/Erro" }
@@ -2874,6 +3474,9 @@ components:
           LOGIN_FALHOU,
           LOGOUT,
           TOKEN_REUTILIZADO,
+          SOLICITAR_RECUPERACAO,
+          REDEFINIR_SENHA,
+          ENCERRAR,
           FECHAR,
           REABRIR,
         ]
@@ -2900,7 +3503,10 @@ components:
           relatorio_comportamento,
           escolaridade,
           tipo_moradia,
+          parametros,
           fechamento_ranking,
+          plano_alimentar,
+          meta_nutricional,
         ]
 
     # ---------------------------------------------------------------- Auditoria
@@ -3012,15 +3618,61 @@ components:
           required: [criancas]
           properties:
             criancas: { type: integer, description: Total de crianças vinculadas à turma. }
+    AlunoIntegracao:
+      type: object
+      required: [id, nome, dataNascimento, dataIngresso, ativo, turma]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        nome: { type: string }
+        dataNascimento: { type: string, format: date }
+        dataIngresso: { type: [string, "null"], format: date }
+        ativo: { type: boolean }
+        turma: { oneOf: [{ $ref: "#/components/schemas/Ref" }, { type: "null" }] }
+    FrequenciaIntegracao:
+      type: object
+      required: [presentes, faltas, faltasJustificadas, taxaPresenca, frequenciaBaixa]
+      properties:
+        presentes: { type: integer }
+        faltas: { type: integer }
+        faltasJustificadas: { type: integer }
+        taxaPresenca: { type: [number, "null"], description: "% com 1 casa decimal. Sem chamada, null." }
+        frequenciaBaixa: { type: boolean }
+    Parametrizacoes:
+      type: object
+      required:
+        [anoLetivo, limiteFaltas, limitePresenca, categoriasOficina, regrasMatricula, atualizadoEm, atualizadoPor]
+      properties:
+        anoLetivo:
+          type: object
+          required: [inicio, fim]
+          properties:
+            inicio: { type: [string, "null"], format: date }
+            fim: { type: [string, "null"], format: date }
+        limiteFaltas: { type: integer, example: 25, description: "% de faltas tolerado." }
+        limitePresenca: { type: integer, example: 75, description: "Presença mínima: 100 − limiteFaltas." }
+        categoriasOficina: { type: array, items: { type: string } }
+        regrasMatricula:
+          type: object
+          required: [idadeMinima, idadeMaxima, maxOficinasPorCrianca]
+          properties:
+            idadeMinima: { type: [integer, "null"] }
+            idadeMaxima: { type: [integer, "null"] }
+            maxOficinasPorCrianca: { type: [integer, "null"] }
+        atualizadoEm: { type: [string, "null"], format: date-time }
+        atualizadoPor:
+          oneOf:
+            - { $ref: "#/components/schemas/Ref" }
+            - { type: "null" }
     Oficina:
       type: object
-      required: [id, nome, slug, descricao, local, ativa, createdAt, updatedAt]
+      required: [id, nome, slug, descricao, local, categoria, ativa, createdAt, updatedAt]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         nome: { type: string }
         slug: { type: string, example: judo-infantil }
         descricao: { type: [string, "null"] }
         local: { type: [string, "null"], example: Quadra }
+        categoria: { type: [string, "null"], example: Esporte, description: "Uma das categorias das parametrizações." }
         ativa: { type: boolean }
         createdAt: { $ref: "#/components/schemas/DataHora" }
         updatedAt: { $ref: "#/components/schemas/DataHora" }
@@ -3736,6 +4388,82 @@ components:
         crianca: { $ref: "#/components/schemas/Ref" }
         resolvidoPor: { $ref: "#/components/schemas/RefOpcional" }
 
+    PlanoAlimentar:
+      type: object
+      required:
+        [
+          id,
+          orientacoes,
+          restricoes,
+          vigenteDe,
+          vigenteAte,
+          ativo,
+          encerradoEm,
+          createdAt,
+          updatedAt,
+          crianca,
+          criadoPor,
+          encerradoPor,
+        ]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        orientacoes: { type: string }
+        restricoes: { type: [string, "null"] }
+        vigenteDe: { $ref: "#/components/schemas/Data" }
+        vigenteAte: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+        ativo: { type: boolean }
+        encerradoEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        crianca: { $ref: "#/components/schemas/Ref" }
+        criadoPor: { $ref: "#/components/schemas/RefOpcional" }
+        encerradoPor: { $ref: "#/components/schemas/RefOpcional" }
+    SituacaoMetaNutricional:
+      type: string
+      enum: [EM_ANDAMENTO, ATINGIDA, NAO_ATINGIDA, CANCELADA]
+    MetaNutricional:
+      type: object
+      required:
+        [
+          id,
+          tipo,
+          valorInicial,
+          valorAlvo,
+          prazo,
+          situacao,
+          observacao,
+          encerradaEm,
+          createdAt,
+          updatedAt,
+          crianca,
+          criadoPor,
+          encerradaPor,
+          valorAtual,
+          medidoEm,
+          progresso,
+          alvoAlcancado,
+          prazoVencido,
+        ]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        tipo: { type: string, enum: [PESO, IMC] }
+        valorInicial: { type: [number, "null"], description: "Valor da última medição quando a meta foi criada." }
+        valorAlvo: { type: number }
+        prazo: { $ref: "#/components/schemas/Data" }
+        situacao: { $ref: "#/components/schemas/SituacaoMetaNutricional" }
+        observacao: { type: [string, "null"] }
+        encerradaEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        crianca: { $ref: "#/components/schemas/Ref" }
+        criadoPor: { $ref: "#/components/schemas/RefOpcional" }
+        encerradaPor: { $ref: "#/components/schemas/RefOpcional" }
+        valorAtual: { type: [number, "null"], description: "Peso ou IMC da última medição." }
+        medidoEm: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+        progresso: { type: [integer, "null"], minimum: 0, maximum: 100 }
+        alvoAlcancado: { type: boolean }
+        prazoVencido: { type: boolean }
+
     # ---------------------------------------------------------------- Relatórios
     LinhaFrequencia:
       type: object
@@ -4032,12 +4760,33 @@ components:
               comportamento: { type: [integer, "null"], minimum: 1, maximum: 5 }
               faltaJustificada: { type: boolean, description: Falta com justificativa aprovada. }
         comportamento:
-          description: Média das estrelas no mês atual e no ano atual.
+          description: Média das estrelas no mês atual e no ano atual, e as colocações em rankings fechados.
           type: object
-          required: [mes, ano]
+          required: [mes, ano, colocacoes]
           properties:
             mes: { $ref: "#/components/schemas/MediaEstrelas" }
             ano: { $ref: "#/components/schemas/MediaEstrelas" }
+            colocacoes:
+              description: Posições em rankings oficiais (não reabertos), dos mais recentes aos mais antigos.
+              type: array
+              items:
+                type: object
+                required: [fechamentoId, tipo, ano, mes, fechadoEm, turma, posicao, media, avaliacoes]
+                properties:
+                  fechamentoId: { $ref: "#/components/schemas/Uuid" }
+                  tipo: { type: string, enum: [MENSAL, ANUAL] }
+                  ano: { type: integer }
+                  mes: { type: [integer, "null"], description: "Nulo no fechamento anual." }
+                  fechadoEm: { $ref: "#/components/schemas/DataHora" }
+                  turma:
+                    type: object
+                    required: [id, nome]
+                    properties:
+                      id: { $ref: "#/components/schemas/Uuid" }
+                      nome: { type: string, description: "Nome da turma na data do fechamento." }
+                  posicao: { type: integer, minimum: 1 }
+                  media: { type: number }
+                  avaliacoes: { type: integer }
         relatoriosComportamento:
           description: Os 10 relatos de comportamento mais recentes.
           type: array

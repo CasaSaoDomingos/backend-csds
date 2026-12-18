@@ -29,6 +29,9 @@ export const ACOES_AUDITORIA = [
   "LOGIN_FALHOU",
   "LOGOUT",
   "TOKEN_REUTILIZADO",
+  "SOLICITAR_RECUPERACAO",
+  "REDEFINIR_SENHA",
+  "ENCERRAR",
 ] as const
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number]
 
@@ -53,6 +56,9 @@ export const ENTIDADES_AUDITORIA = [
   "fechamento_ranking",
   "escolaridade",
   "tipo_moradia",
+  "parametros",
+  "plano_alimentar",
+  "meta_nutricional",
 ] as const
 export type EntidadeAuditoria = (typeof ENTIDADES_AUDITORIA)[number]
 

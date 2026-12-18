@@ -16,12 +16,8 @@ Cada documento descreve as regras e as rotas de um módulo. As permissões por p
 | Auditoria                        | [auditoria.md](auditoria.md)                                   | `/auditoria`                                                                      |
 | Ranking de comportamento         | [ranking-comportamento.md](ranking-comportamento.md)           | `/rankings`                                                                       |
 | Página pública                   | [pagina-publica.md](pagina-publica.md)                         | `/publico`                                                                        |
-
-## Planejado
-
-| Módulo                                        | Issue                                                                        |
-| --------------------------------------------- | ---------------------------------------------------------------------------- |
-| Fechamentos e reabertura do ranking (fatia B) | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
+| Parametrizações do sistema       | [parametrizacoes.md](parametrizacoes.md)                       | `/configuracoes`                                                                  |
+| Integração com outros módulos    | [integracao.md](integracao.md)                                 | `/integracao` (API Key)                                                           |
 
 ## Fluxo da rotina
 

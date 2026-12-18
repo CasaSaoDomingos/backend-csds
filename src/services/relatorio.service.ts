@@ -15,6 +15,7 @@ import {
 import { parseStringQuery, validateEnum } from "../lib/validators"
 import { formatRegistroNutricional } from "./nutricao.service"
 import { frequenciaBaixa, taxaPresenca } from "../lib/frequencia"
+import { lerParametros, limitePresenca } from "../lib/parametros"
 import { calcularVulnerabilidade } from "../lib/vulnerabilidade"
 
 const AGRUPAMENTOS = ["crianca", "oficina", "turma", "mes"] as const
@@ -162,66 +163,88 @@ export class RelatorioService {
         _count: { comportamento: true },
       })
 
-    const [frequenciaPorOficina, registrosAula, medidas, alertasAbertos, chamadas, estrelasMes, estrelasAno, relatos] =
-      await Promise.all([
-        this.calcularFrequencia(periodo, "oficina", { criancaId: id }),
-        prisma.registroAula.findMany({
-          where: { criancaId: id },
-          select: {
-            id: true,
-            data: true,
-            nota: true,
-            observacao: true,
-            oficina: { select: { id: true, nome: true } },
-            professor: { select: { id: true, nome: true } },
+    const [
+      frequenciaPorOficina,
+      registrosAula,
+      medidas,
+      alertasAbertos,
+      chamadas,
+      estrelasMes,
+      estrelasAno,
+      relatos,
+      colocacoes,
+    ] = await Promise.all([
+      this.calcularFrequencia(periodo, "oficina", { criancaId: id }),
+      prisma.registroAula.findMany({
+        where: { criancaId: id },
+        select: {
+          id: true,
+          data: true,
+          nota: true,
+          observacao: true,
+          oficina: { select: { id: true, nome: true } },
+          professor: { select: { id: true, nome: true } },
+        },
+        orderBy: { data: "desc" },
+        take: 20,
+      }),
+      prisma.registroNutricional.findMany({
+        where: { criancaId: id },
+        select: { id: true, data: true, pesoKg: true, alturaM: true },
+        orderBy: { data: "desc" },
+        take: 5,
+      }),
+      prisma.alertaNutricional.findMany({
+        where: { criancaId: id, resolvido: false },
+        select: { id: true, descricao: true, createdAt: true },
+        orderBy: { createdAt: "desc" },
+      }),
+      // Últimas chamadas feitas (sem pendentes e sem aulas canceladas), mais recentes primeiro.
+      prisma.presenca.findMany({
+        where: { criancaId: id, status: { not: "PENDENTE" }, sessao: { status: { not: "CANCELADA" } } },
+        select: {
+          status: true,
+          comportamento: true,
+          justificativa: { select: { status: true } },
+          sessao: {
+            select: { id: true, data: true, horaInicio: true, oficina: { select: { id: true, nome: true } } },
           },
-          orderBy: { data: "desc" },
-          take: 20,
-        }),
-        prisma.registroNutricional.findMany({
-          where: { criancaId: id },
-          select: { id: true, data: true, pesoKg: true, alturaM: true },
-          orderBy: { data: "desc" },
-          take: 5,
-        }),
-        prisma.alertaNutricional.findMany({
-          where: { criancaId: id, resolvido: false },
-          select: { id: true, descricao: true, createdAt: true },
-          orderBy: { createdAt: "desc" },
-        }),
-        // Últimas chamadas feitas (sem pendentes e sem aulas canceladas), mais recentes primeiro.
-        prisma.presenca.findMany({
-          where: { criancaId: id, status: { not: "PENDENTE" }, sessao: { status: { not: "CANCELADA" } } },
-          select: {
-            status: true,
-            comportamento: true,
-            justificativa: { select: { status: true } },
-            sessao: {
-              select: { id: true, data: true, horaInicio: true, oficina: { select: { id: true, nome: true } } },
-            },
-          },
-          orderBy: [{ sessao: { data: "desc" } }, { sessao: { horaInicio: "desc" } }],
-          take: 10,
-        }),
-        mediaEstrelas(mes),
-        mediaEstrelas(ano),
-        // Relatos de comportamento mais recentes (a rota é só da coordenação).
-        prisma.relatorioComportamento.findMany({
-          where: { criancaId: id },
-          select: {
-            id: true,
-            texto: true,
-            status: true,
-            observacaoCoordenacao: true,
-            contatoEm: true,
-            createdAt: true,
-            professor: { select: { id: true, nome: true } },
-            sessao: { select: { id: true, data: true, oficina: { select: { id: true, nome: true } } } },
-          },
-          orderBy: { createdAt: "desc" },
-          take: 10,
-        }),
-      ])
+        },
+        orderBy: [{ sessao: { data: "desc" } }, { sessao: { horaInicio: "desc" } }],
+        take: 10,
+      }),
+      mediaEstrelas(mes),
+      mediaEstrelas(ano),
+      // Relatos de comportamento mais recentes (a rota é só da coordenação).
+      prisma.relatorioComportamento.findMany({
+        where: { criancaId: id },
+        select: {
+          id: true,
+          texto: true,
+          status: true,
+          observacaoCoordenacao: true,
+          contatoEm: true,
+          createdAt: true,
+          professor: { select: { id: true, nome: true } },
+          sessao: { select: { id: true, data: true, oficina: { select: { id: true, nome: true } } } },
+        },
+        orderBy: { createdAt: "desc" },
+        take: 10,
+      }),
+      // Colocações em rankings oficiais (fechados e não reabertos), mais recentes primeiro.
+      prisma.fechamentoRankingItem.findMany({
+        where: { criancaId: id, fechamento: { reabertoEm: null } },
+        select: {
+          posicao: true,
+          media: true,
+          avaliacoes: true,
+          turmaId: true,
+          turmaNome: true,
+          fechamento: { select: { id: true, tipo: true, ano: true, mes: true, createdAt: true } },
+        },
+        orderBy: [{ fechamento: { ano: "desc" } }, { fechamento: { mes: { sort: "desc", nulls: "first" } } }],
+      }),
+    ])
 
     const totais = frequenciaPorOficina.reduce(
       (acc, linha) => ({
@@ -233,6 +256,7 @@ export class RelatorioService {
       { presentes: 0, faltas: 0, faltasJustificadas: 0, pendentes: 0 },
     )
     const taxaTotal = taxa(totais.presentes, totais.faltas)
+    const limite = limitePresenca(await lerParametros())
     const media = (resultado: Awaited<ReturnType<typeof mediaEstrelas>>) => ({
       media: resultado._avg.comportamento === null ? null : Math.round(resultado._avg.comportamento * 10) / 10,
       avaliacoes: resultado._count.comportamento,
@@ -241,12 +265,12 @@ export class RelatorioService {
     return {
       crianca,
       periodo: { de: toDateString(periodo.de), ate: toDateString(periodo.ate) },
-      // Alerta abaixo de 75% (LIMITE_FREQUENCIA_BAIXA). Sem chamada no período, não há alerta.
+      // Alerta abaixo do limite das parametrizações (padrão 75%). Sem chamada no período, não há alerta.
       frequenciaPorOficina: frequenciaPorOficina.map((linha) => ({
         ...linha,
-        frequenciaBaixa: frequenciaBaixa(linha.taxaPresenca),
+        frequenciaBaixa: frequenciaBaixa(linha.taxaPresenca, limite),
       })),
-      frequenciaTotal: { ...totais, taxaPresenca: taxaTotal, frequenciaBaixa: frequenciaBaixa(taxaTotal) },
+      frequenciaTotal: { ...totais, taxaPresenca: taxaTotal, frequenciaBaixa: frequenciaBaixa(taxaTotal, limite) },
       ultimasChamadas: chamadas.map((chamada) => ({
         sessaoId: chamada.sessao.id,
         data: chamada.sessao.data,
@@ -256,7 +280,21 @@ export class RelatorioService {
         comportamento: chamada.comportamento,
         faltaJustificada: chamada.status === "FALTOU" && chamada.justificativa?.status === "APROVADA",
       })),
-      comportamento: { mes: media(estrelasMes), ano: media(estrelasAno) },
+      comportamento: {
+        mes: media(estrelasMes),
+        ano: media(estrelasAno),
+        colocacoes: colocacoes.map((item) => ({
+          fechamentoId: item.fechamento.id,
+          tipo: item.fechamento.tipo,
+          ano: item.fechamento.ano,
+          mes: item.fechamento.mes,
+          fechadoEm: item.fechamento.createdAt,
+          turma: { id: item.turmaId, nome: item.turmaNome },
+          posicao: item.posicao,
+          media: item.media,
+          avaliacoes: item.avaliacoes,
+        })),
+      },
       relatoriosComportamento: relatos,
       vulnerabilidade,
       registrosAula: registrosAula.map((registro) => ({

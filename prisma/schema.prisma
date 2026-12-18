@@ -81,6 +81,8 @@ model Usuario {
   relatosLidos              RelatorioComportamento[] @relation("RelatoLidoPor")
   relatosContatados         RelatorioComportamento[] @relation("RelatoContatoPor")
   sessoes                   SessaoUsuario[]
+  tokensRecuperacao         TokenRecuperacaoSenha[]
+  parametrosAtualizados     ParametrosSistema[]      @relation("ParametrosAtualizadosPor")
 
   fechamentosRankingCriados   FechamentoRanking[] @relation("FechamentoRankingCriadoPor")
   fechamentosRankingReabertos FechamentoRanking[] @relation("FechamentoRankingReabertoPor")
@@ -98,6 +100,11 @@ model Usuario {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  planosCriados    PlanoAlimentar[]  @relation("PlanoCriadoPor")
+  planosEncerrados PlanoAlimentar[]  @relation("PlanoEncerradoPor")
+  metasCriadas     MetaNutricional[] @relation("MetaCriadaPor")
+  metasEncerradas  MetaNutricional[] @relation("MetaEncerradaPor")
+
   @@index([role])
   @@map("usuarios")
 }
@@ -105,6 +112,20 @@ model Usuario {
 // Sessão de login: guarda só o hash do refresh token. Cada renovação cria uma linha nova
 // da mesma família (um login) e marca a anterior como usada. Reusar um token já usado
 // revoga a família inteira. Revogar = logout, troca de senha ou desativação do usuário.
+// Pedido de "esqueci minha senha": token de uso único, guardado só como hash SHA-256.
+model TokenRecuperacaoSenha {
+  id        String    @id @default(uuid())
+  usuarioId String
+  usuario   Usuario   @relation(fields: [usuarioId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique @db.VarChar(64)
+  expiraEm  DateTime
+  usadoEm   DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([usuarioId])
+  @@map("tokens_recuperacao_senha")
+}
+
 model SessaoUsuario {
   id         String    @id @default(uuid())
   familiaId  String    @db.VarChar(36)
@@ -266,6 +287,11 @@ model Crianca {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  eventosIntegracao EventoIntegracao[]
+
+  planosAlimentares PlanoAlimentar[]
+  metasNutricionais MetaNutricional[]
+
   @@index([turmaId])
   @@index([nome])
   @@index([bairro])
@@ -413,6 +439,7 @@ model Oficina {
   slug      String  @unique // ex.: "judo", "reforco-pedagogico"
   descricao String? @db.Text
   local     String? @db.VarChar(150) // onde a oficina acontece (ex.: "Quadra", "Sala 2")
+  categoria String? @db.VarChar(60) // uma das categorias das parametrizações (ex.: "Esporte")
   ativa     Boolean @default(true)
 
   matriculas    MatriculaOficina[]
@@ -814,4 +841,119 @@ model FechamentoRankingItem {
 
   @@index([fechamentoId, turmaId, posicao])
   @@map("fechamentos_ranking_itens")
+}
+
+// Parâmetros do sistema, ajustados pela coordenação (#40). Uma única linha, com id = 1.
+// Sem a linha, valem os padrões de src/lib/parametros.ts.
+model ParametrosSistema {
+  id                     Int       @id @default(1)
+  anoLetivoInicio        DateTime? @db.Date
+  anoLetivoFim           DateTime? @db.Date
+  limiteFaltasPercentual Int       @default(25) // acima disso, a frequência fica baixa (25% = presença abaixo de 75%)
+  categoriasOficina      String[]  @default([])
+  idadeMinimaMatricula   Int?
+  idadeMaximaMatricula   Int?
+  maxOficinasPorCrianca  Int? // matrículas ativas ao mesmo tempo; null = sem limite
+
+  atualizadoPorId String?
+  atualizadoPor   Usuario? @relation("ParametrosAtualizadosPor", fields: [atualizadoPorId], references: [id], onDelete: SetNull)
+  updatedAt       DateTime @updatedAt
+
+  @@map("parametros_sistema")
+}
+
+// Integração com os outros módulos (#34): cada módulo tem uma API Key, enviada no
+// cabeçalho X-API-Key. O banco guarda só o hash SHA-256 e um prefixo para identificar a chave.
+model ChaveIntegracao {
+  id           String    @id @default(uuid())
+  moduloOrigem String    @unique @db.VarChar(60)
+  apiKeyHash   String    @unique @db.VarChar(64)
+  prefixo      String    @db.VarChar(12)
+  ativo        Boolean   @default(true)
+  ultimoUsoEm  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("chaves_integracao")
+}
+
+// Eventos enviados pelos outros módulos (#37), guardados para rastreabilidade.
+// O id é o protocolo devolvido ao módulo.
+model EventoIntegracao {
+  id           String   @id @default(uuid())
+  moduloOrigem String   @db.VarChar(60)
+  tipoEvento   String   @db.VarChar(60)
+  criancaId    String?
+  crianca      Crianca? @relation(fields: [criancaId], references: [id], onDelete: SetNull)
+  payload      Json
+  dataHora     DateTime // quando aconteceu, segundo o módulo de origem
+  status       String   @default("RECEBIDO") @db.VarChar(20)
+  recebidoEm   DateTime @default(now())
+
+  @@index([moduloOrigem, recebidoEm])
+  @@index([criancaId])
+  @@map("eventos_integracao")
+}
+
+// Plano alimentar da criança (#45). Só um ativo por criança (índice parcial na migração):
+// criar um novo encerra o anterior, que fica no histórico.
+model PlanoAlimentar {
+  id          String    @id @default(uuid())
+  criancaId   String
+  crianca     Crianca   @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+  orientacoes String    @db.Text
+  restricoes  String?   @db.Text
+  vigenteDe   DateTime  @db.Date
+  vigenteAte  DateTime? @db.Date
+  ativo       Boolean   @default(true)
+
+  criadoPorId    String?
+  criadoPor      Usuario?  @relation("PlanoCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  encerradoEm    DateTime?
+  encerradoPorId String?
+  encerradoPor   Usuario?  @relation("PlanoEncerradoPor", fields: [encerradoPorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([criancaId, ativo])
+  @@map("planos_alimentares")
+}
+
+enum TipoMetaNutricional {
+  PESO
+  IMC
+}
+
+enum SituacaoMetaNutricional {
+  EM_ANDAMENTO
+  ATINGIDA
+  NAO_ATINGIDA
+  CANCELADA
+}
+
+// Meta de peso ou IMC (#45). O progresso sai da última medição, comparada com o valor
+// que a criança tinha quando a meta foi criada (valorInicial).
+model MetaNutricional {
+  id           String                  @id @default(uuid())
+  criancaId    String
+  crianca      Crianca                 @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+  tipo         TipoMetaNutricional
+  valorInicial Decimal?                @db.Decimal(5, 2) // última medição na criação; null se não havia
+  valorAlvo    Decimal                 @db.Decimal(5, 2)
+  prazo        DateTime                @db.Date
+  situacao     SituacaoMetaNutricional @default(EM_ANDAMENTO)
+  observacao   String?                 @db.Text
+
+  criadoPorId    String?
+  criadoPor      Usuario?  @relation("MetaCriadaPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  encerradaEm    DateTime?
+  encerradaPorId String?
+  encerradaPor   Usuario?  @relation("MetaEncerradaPor", fields: [encerradaPorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([criancaId, situacao])
+  @@map("metas_nutricionais")
 }

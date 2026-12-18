@@ -30,4 +30,23 @@ describe("limite de tentativas de login", () => {
 
     expect((await renovar()).status).toBe(429)
   })
+
+  it("esqueci a senha: bloqueia a partir do 6º pedido em 15 minutos", async () => {
+    const pedir = () => request(app).post("/auth/esqueci-senha").send({ email: "alguem@teste.org" })
+    for (let i = 0; i < 5; i++) {
+      expect((await pedir()).status).toBe(200)
+    }
+    expect((await pedir()).status).toBe(429)
+  })
+
+  it("redefinir a senha: bloqueia a partir da 11ª tentativa em 15 minutos", async () => {
+    const tentar = () =>
+      request(app)
+        .post("/auth/redefinir-senha")
+        .send({ tokenRecuperacao: "inexistente", novaSenha: "senha-nova-123", confirmarSenha: "senha-nova-123" })
+    for (let i = 0; i < 10; i++) {
+      expect((await tentar()).status).toBe(400)
+    }
+    expect((await tentar()).status).toBe(429)
+  })
 })

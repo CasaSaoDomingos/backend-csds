@@ -39,6 +39,17 @@ Decisão registrada no [ADR 0008](adr/0008-sessoes-com-refresh-token.md).
 - **Trocar a senha** ou **desativar o usuário** encerra todas as sessões dele.
 - Renovação e logout aceitam **30 pedidos a cada 15 minutos por IP**. Acima disso, respondem 429.
 
+## Recuperação de senha
+
+- `POST /auth/esqueci-senha` recebe `{ email }` e responde sempre "Se o e-mail estiver cadastrado, enviaremos as instruções para redefinir a senha.", exista a conta ou não. O e-mail é enviado sem a resposta esperar por ele.
+- Só contas **ativas** recebem o link `FRONTEND_URL/redefinir-senha?token=...`. O token tem 32 bytes aleatórios, o banco guarda só o hash SHA-256 e ele vale por `RECUPERACAO_SENHA_MINUTOS` (padrão de 30 minutos).
+- Um pedido novo invalida os links anteriores do mesmo usuário.
+- `POST /auth/redefinir-senha` recebe `{ tokenRecuperacao, novaSenha, confirmarSenha }`. A senha segue as mesmas regras do cadastro. O link vale **uma vez**: usado, expirado, substituído ou de conta desativada, responde 400 "Link de recuperação inválido ou expirado. Peça um novo."
+- Redefinir a senha **encerra todas as sessões** do usuário, como a troca de senha.
+- O pedido e a redefinição entram na auditoria (`SOLICITAR_RECUPERACAO` e `REDEFINIR_SENHA`).
+- Limites por IP: **5 pedidos de link** e **10 redefinições** a cada 15 minutos.
+- O e-mail sai pelo SMTP configurado em `SMTP_*`. Em produção, a API não inicia sem `SMTP_HOST` e `FRONTEND_URL`. Fora de produção, sem SMTP, a mensagem aparece no terminal do servidor.
+
 ## Perfis
 
 | Perfil        | Papel                                                                                           |
@@ -62,6 +73,7 @@ Legenda:
 | ----------------- | -------------------------------------------------------- | ----------------------- |
 | POST              | `/auth/login`                                            | público                 |
 | POST              | `/auth/refresh`, `/auth/logout`                          | público (refresh token) |
+| POST              | `/auth/esqueci-senha`, `/auth/redefinir-senha`           | público                 |
 | GET               | `/auth/me`                                               | todos                   |
 | GET, POST         | `/usuarios`                                              | ADMIN                   |
 | GET               | `/usuarios/professores`                                  | Coord.                  |
@@ -108,6 +120,12 @@ Legenda:
 | DELETE            | `/nutricao/registros/:id`                                | Coord.                  |
 | GET, POST         | `/nutricao/alertas`                                      | Coord.                  |
 | PUT               | `/nutricao/alertas/:id/resolucao`                        | Coord.                  |
+| GET, POST         | `/nutricao/planos`                                       | Coord.                  |
+| PUT               | `/nutricao/planos/:id`                                   | Coord.                  |
+| PUT               | `/nutricao/planos/:id/encerramento`                      | Coord.                  |
+| GET, POST         | `/nutricao/metas`                                        | Coord.                  |
+| PUT               | `/nutricao/metas/:id`                                    | Coord.                  |
+| PUT               | `/nutricao/metas/:id/encerramento`                       | Coord.                  |
 | GET               | `/relatorios/dashboard`                                  | todos (†)               |
 | GET               | `/relatorios/analise-social`                             | Coord.                  |
 | GET               | `/relatorios/frequencia`                                 | Coord.                  |
@@ -115,6 +133,13 @@ Legenda:
 | GET               | `/dominios`                                              | todos                   |
 | POST, PUT         | `/dominios/escolaridades`, `/dominios/escolaridades/:id` | Coord.                  |
 | POST, PUT         | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord.                  |
+| GET, PUT          | `/configuracoes/parametrizacoes`                         | Coord.                  |
+| GET               | `/integracao/health`                                     | módulo (API Key)        |
+| POST              | `/integracao/auth/validar-token`                         | módulo (API Key)        |
+| GET               | `/integracao/alunos`, `/integracao/alunos/:id`           | módulo (API Key)        |
+| GET               | `/integracao/alunos/:id/frequencia`                      | módulo (API Key)        |
+| GET               | `/integracao/turmas`                                     | módulo (API Key)        |
+| POST              | `/integracao/eventos/registrar`                          | módulo (API Key)        |
 | GET               | `/auditoria`                                             | ADMIN                   |
 | GET               | `/rankings/comportamento`                                | todos (†)               |
 | POST, GET         | `/rankings/comportamento/fechamentos`                    | Coord.                  |
