@@ -24,6 +24,7 @@ Toda ação que altera dados, além dos logins, gera uma linha imutável na tabe
 | `vinculo_responsavel`                        | `VINCULAR`, `EDITAR`, `DESVINCULAR` (o `entidadeId` é o da criança)                                                                                |
 | `responsavel`, `turma`, `oficina`            | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`                                                                                                        |
 | `escolaridade`, `tipo_moradia`               | `CRIAR`, `EDITAR`                                                                                                                                  |
+| `parametros`                                 | `EDITAR`, com os valores antes e depois                                                                                                            |
 | `matricula`                                  | `CRIAR`, `EDITAR` (mudança de status e rematrícula)                                                                                                |
 | `horario`, `dia_nao_letivo`                  | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`, com o número de sessões removidas                                                                     |
 | `sessao`                                     | `CRIAR`, `GERAR`, `EDITAR`, `REMARCAR`, `CANCELAR`, `EXCLUIR`, `ABRIR_CHAMADA`, `REGISTRAR_PRESENCA`                                               |

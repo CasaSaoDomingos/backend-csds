@@ -485,6 +485,17 @@ describe("contrato OpenAPI: todas as rotas", () => {
     })
   })
 
+  it("parametrizações", async () => {
+    await chamar("GET", "/configuracoes/parametrizacoes", { status: 200 })
+    await chamar("PUT", "/configuracoes/parametrizacoes", {
+      body: { limiteFaltas: 25, categoriasOficina: ["Esporte"], regrasMatricula: { maxOficinasPorCrianca: null } },
+      status: 200,
+    })
+    await chamar("PUT", "/configuracoes/parametrizacoes", { body: { limiteFaltas: 200 }, status: 400 })
+    await chamar("GET", "/configuracoes/parametrizacoes", { auth: professor, status: 403 })
+    await chamar("GET", "/configuracoes/parametrizacoes", { auth: null, status: 401 })
+  })
+
   it("página pública", async () => {
     await chamar("GET", "/publico/institucional", { auth: null, status: 200 })
   })

@@ -127,6 +127,7 @@ Legenda:
 | GET               | `/dominios`                                              | todos                   |
 | POST, PUT         | `/dominios/escolaridades`, `/dominios/escolaridades/:id` | Coord.                  |
 | POST, PUT         | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord.                  |
+| GET, PUT          | `/configuracoes/parametrizacoes`                         | Coord.                  |
 | GET               | `/auditoria`                                             | ADMIN                   |
 | GET               | `/rankings/comportamento`                                | todos (†)               |
 | POST, GET         | `/rankings/comportamento/fechamentos`                    | Coord.                  |

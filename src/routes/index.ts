@@ -19,6 +19,7 @@ import auditoriaRoutes from "./auditoria.route"
 import relatoRoutes from "./relatorio-comportamento.route"
 import rankingRoutes from "./ranking.route"
 import publicoRoutes from "./publico.route"
+import configuracaoRoutes from "./configuracao.route"
 
 const router = Router()
 
@@ -42,5 +43,6 @@ router.use("/auditoria", auditoriaRoutes)
 router.use("/relatorios-comportamento", relatoRoutes)
 router.use("/rankings", rankingRoutes)
 router.use("/publico", publicoRoutes)
+router.use("/configuracoes", configuracaoRoutes)
 
 export default router

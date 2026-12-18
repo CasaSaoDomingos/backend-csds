@@ -11,6 +11,7 @@
 
 - Catálogo dinâmico, com `nome` único e `slug` gerado a partir do nome (por exemplo, "Judô Infantil" vira `judo-infantil`).
 - `local` (opcional, até 150 caracteres) diz onde a oficina acontece, como "Quadra" ou "Sala 2".
+- `categoria` (opcional) é uma das categorias cadastradas nas [parametrizações](parametrizacoes.md). Vazio ou `null` apaga.
 - A oficina **não** guarda dia, hora, turma nem professor: isso fica nos [horários e sessões](calendario.md).
 - O detalhe (`GET /oficinas/:id`) traz os **professores** da oficina e a contagem de **matrículas** por status. Os professores saem dos horários recorrentes ativos e vigentes (sem fim de vigência ou com fim a partir de hoje), contando só usuários ativos. Não existe outra tabela de vínculo, para não haver duas fontes de verdade.
 - `DELETE /oficinas/:id` desativa a oficina (`ativa = false`), preservando o histórico.
@@ -23,6 +24,7 @@
 - `inicioEm` recebe a data de hoje no fuso de Fortaleza.
 - A lista de chamada de uma sessão inclui as crianças **ativas** da **turma da sessão** com matrícula **ATIVA** na oficina, iniciada até a data da aula.
 - Não há exclusão de matrícula: use o status.
+- As [parametrizações](parametrizacoes.md) podem limitar a faixa de idade (400 fora dela) e o número de matrículas ativas por criança (409 acima dele). A conferência acontece quando a matrícula passa a ficar ativa.
 
 ## Rotas
 

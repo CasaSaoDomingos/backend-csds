@@ -1,4 +1,5 @@
 import { prisma } from "../lib/prisma"
+import { lerParametros } from "../lib/parametros"
 import { AppError } from "../middlewares/error.middleware"
 import { todayDateOnly } from "../lib/datetime"
 import {
@@ -15,12 +16,14 @@ export interface CreateOficinaData {
   nome: string
   descricao?: string | null
   local?: string | null
+  categoria?: string | null
 }
 
 export interface UpdateOficinaData {
   nome?: string
   descricao?: string | null
   local?: string | null
+  categoria?: string | null
   ativa?: boolean
 }
 
@@ -30,9 +33,29 @@ const oficinaSelect = {
   slug: true,
   descricao: true,
   local: true,
+  categoria: true,
   ativa: true,
   createdAt: true,
   updatedAt: true,
+}
+
+// Categoria opcional, sempre uma das cadastradas nas parametrizações do sistema.
+const validarCategoria = async (valor: unknown): Promise<string | null> => {
+  if (valor === undefined || valor === null || valor === "") return null
+  if (typeof valor !== "string") throw new AppError("A categoria deve ser um texto.", 400)
+  const { categoriasOficina } = await lerParametros()
+  const categoria = categoriasOficina.find(
+    (c) => c.toLocaleLowerCase("pt-BR") === valor.trim().toLocaleLowerCase("pt-BR"),
+  )
+  if (!categoria) {
+    throw new AppError(
+      categoriasOficina.length === 0
+        ? "Nenhuma categoria de oficina foi cadastrada nas parametrizações."
+        : `Categoria inválida. Use uma destas: ${categoriasOficina.join(", ")}.`,
+      400,
+    )
+  }
+  return categoria
 }
 
 export class OficinaService {
@@ -80,6 +103,7 @@ export class OficinaService {
     const nome = validateText(data?.nome, "O nome da oficina", 2, 100)
     const descricao = validateOptionalText(data?.descricao, "A descrição")
     const local = validateOptionalShortText(data?.local, "O local", 150)
+    const categoria = await validarCategoria(data?.categoria)
     const slug = slugify(nome)
 
     if (!slug) {
@@ -91,7 +115,7 @@ export class OficinaService {
     }
 
     return comAuditoria(
-      (tx) => tx.oficina.create({ data: { nome, slug, descricao, local }, select: oficinaSelect }),
+      (tx) => tx.oficina.create({ data: { nome, slug, descricao, local, categoria }, select: oficinaSelect }),
       (oficina) => ({
         acao: "CRIAR",
         entidade: "oficina",
@@ -126,6 +150,10 @@ export class OficinaService {
 
     if (data?.local !== undefined) {
       payload.local = validateOptionalShortText(data.local, "O local", 150)
+    }
+
+    if (data?.categoria !== undefined) {
+      payload.categoria = await validarCategoria(data.categoria)
     }
 
     if (data?.ativa !== undefined) {

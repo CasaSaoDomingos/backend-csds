@@ -15,6 +15,7 @@ import {
 import { parseStringQuery, validateEnum } from "../lib/validators"
 import { formatRegistroNutricional } from "./nutricao.service"
 import { frequenciaBaixa, taxaPresenca } from "../lib/frequencia"
+import { lerParametros, limitePresenca } from "../lib/parametros"
 import { calcularVulnerabilidade } from "../lib/vulnerabilidade"
 
 const AGRUPAMENTOS = ["crianca", "oficina", "turma", "mes"] as const
@@ -255,6 +256,7 @@ export class RelatorioService {
       { presentes: 0, faltas: 0, faltasJustificadas: 0, pendentes: 0 },
     )
     const taxaTotal = taxa(totais.presentes, totais.faltas)
+    const limite = limitePresenca(await lerParametros())
     const media = (resultado: Awaited<ReturnType<typeof mediaEstrelas>>) => ({
       media: resultado._avg.comportamento === null ? null : Math.round(resultado._avg.comportamento * 10) / 10,
       avaliacoes: resultado._count.comportamento,
@@ -263,12 +265,12 @@ export class RelatorioService {
     return {
       crianca,
       periodo: { de: toDateString(periodo.de), ate: toDateString(periodo.ate) },
-      // Alerta abaixo de 75% (LIMITE_FREQUENCIA_BAIXA). Sem chamada no período, não há alerta.
+      // Alerta abaixo do limite das parametrizações (padrão 75%). Sem chamada no período, não há alerta.
       frequenciaPorOficina: frequenciaPorOficina.map((linha) => ({
         ...linha,
-        frequenciaBaixa: frequenciaBaixa(linha.taxaPresenca),
+        frequenciaBaixa: frequenciaBaixa(linha.taxaPresenca, limite),
       })),
-      frequenciaTotal: { ...totais, taxaPresenca: taxaTotal, frequenciaBaixa: frequenciaBaixa(taxaTotal) },
+      frequenciaTotal: { ...totais, taxaPresenca: taxaTotal, frequenciaBaixa: frequenciaBaixa(taxaTotal, limite) },
       ultimasChamadas: chamadas.map((chamada) => ({
         sessaoId: chamada.sessao.id,
         data: chamada.sessao.data,
