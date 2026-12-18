@@ -26,6 +26,8 @@ O primeiro administrador é criado por script. Veja a [configuração](../config
 | POST   | `/auth/login`           | público          | Login, que devolve `{ user, token, refreshToken, refreshTokenExpiraEm }`            |
 | POST   | `/auth/refresh`         | público          | `{ refreshToken }`. Renova a sessão e troca o refresh token                         |
 | POST   | `/auth/logout`          | público          | `{ refreshToken }`. Encerra a sessão                                                |
+| POST   | `/auth/esqueci-senha`   | público          | `{ email }`. Envia o link de redefinição de senha por e-mail                        |
+| POST   | `/auth/redefinir-senha` | público          | `{ tokenRecuperacao, novaSenha, confirmarSenha }`. Troca a senha pelo link          |
 | GET    | `/auth/me`              | todos            | Perfil do usuário autenticado                                                       |
 | GET    | `/usuarios`             | ADMIN            | Lista de usuários                                                                   |
 | GET    | `/usuarios/professores` | Coord.           | Professores ativos, com contato, em ordem alfabética                                |

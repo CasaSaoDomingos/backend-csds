@@ -33,6 +33,40 @@ const rankingMinAvaliacoesAno = parseMinAvaliacoes(
   "RANKING_MIN_AVALIACOES_ANO",
 )
 
+const producao = process.env.NODE_ENV === "production"
+
+// Validade do link de "esqueci minha senha", em minutos.
+const recuperacaoSenhaMinutos = Number(process.env.RECUPERACAO_SENHA_MINUTOS ?? "30")
+if (!Number.isInteger(recuperacaoSenhaMinutos) || recuperacaoSenhaMinutos < 5 || recuperacaoSenhaMinutos > 1440) {
+  throw new Error("RECUPERACAO_SENHA_MINUTOS deve ser um número inteiro de 5 a 1440.")
+}
+
+// Endereço do frontend, usado no link de recuperação de senha enviado por e-mail.
+const frontendUrl = (process.env.FRONTEND_URL?.trim() || (producao ? "" : "http://localhost:3000")).replace(/\/+$/, "")
+if (!frontendUrl) {
+  throw new Error("FRONTEND_URL é obrigatório em produção (endereço do frontend, para o link de recuperação de senha).")
+}
+
+// Envio de e-mail. Em produção é obrigatório: sem ele, ninguém recupera a senha.
+const smtpHost = process.env.SMTP_HOST?.trim()
+if (producao && !smtpHost) {
+  throw new Error("SMTP_HOST é obrigatório em produção (envio do e-mail de recuperação de senha).")
+}
+const smtpPorta = Number(process.env.SMTP_PORTA ?? "587")
+if (!Number.isInteger(smtpPorta) || smtpPorta < 1 || smtpPorta > 65535) {
+  throw new Error("SMTP_PORTA deve ser um número de porta válido.")
+}
+const smtp = smtpHost
+  ? {
+      host: smtpHost,
+      porta: smtpPorta,
+      seguro: process.env.SMTP_SEGURO === "true",
+      usuario: process.env.SMTP_USUARIO?.trim() || null,
+      senha: process.env.SMTP_SENHA ?? "",
+      remetente: process.env.SMTP_REMETENTE?.trim() || "Casa São Domingos Sávio <nao-responda@localhost>",
+    }
+  : null
+
 // Contato exibido na página pública. Opcional: o que não estiver configurado vai como null.
 const textoOpcional = (raw: string | undefined): string | null => raw?.trim() || null
 
@@ -48,6 +82,9 @@ export const env = {
     .split(",")
     .map((o) => o.trim())
     .filter(Boolean),
+  recuperacaoSenhaMinutos,
+  frontendUrl,
+  smtp,
   contato: {
     email: textoOpcional(process.env.CONTATO_EMAIL),
     telefone: textoOpcional(process.env.CONTATO_TELEFONE),

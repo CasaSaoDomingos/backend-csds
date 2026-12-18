@@ -69,6 +69,7 @@ erDiagram
 | `RegistroNutricional` e `AlertaNutricional`         | `registros_nutricionais`, `alertas_nutricionais`           | Peso, altura e alertas nutricionais.                                                                  |
 | `Auditoria`                                         | `auditoria`                                                | Registro **imutável** das ações (gatilho no banco). Veja [auditoria](regras-de-negocio/auditoria.md). |
 | `SessaoUsuario`                                     | `sessoes_usuario`                                          | Hash dos refresh tokens de cada login. Veja o [ADR 0008](adr/0008-sessoes-com-refresh-token.md).      |
+| `TokenRecuperacaoSenha`                             | `tokens_recuperacao_senha`                                 | Hash dos links de "esqueci minha senha", de uso único e com validade.                                 |
 
 ## Regras de exclusão
 

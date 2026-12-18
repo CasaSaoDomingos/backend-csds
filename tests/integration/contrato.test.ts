@@ -5,6 +5,7 @@ import { toDateString, todayDateOnly } from "../../src/lib/datetime"
 import { resetDatabase } from "../support/database"
 import { operacoesCobertas, operacoesDocumentadas, verificarContrato } from "../support/contrato"
 import { criarUsuario, SENHA_PADRAO } from "../support/factories"
+import { emailsDeTeste } from "../../src/lib/email"
 
 // Percorre TODAS as rotas da API, em uma ordem que monta os dados necessários,
 // e confere cada resposta contra docs/openapi.yaml em modo estrito.
@@ -74,6 +75,22 @@ describe("contrato OpenAPI: todas as rotas", () => {
     await chamar("POST", "/auth/logout", {
       auth: null,
       body: { refreshToken: renovada.body.refreshToken },
+      status: 200,
+    })
+    await chamar("POST", "/auth/esqueci-senha", { auth: null, body: { email: professor.usuario.email }, status: 200 })
+    await chamar("POST", "/auth/esqueci-senha", { auth: null, body: {}, status: 400 })
+    await chamar("POST", "/auth/redefinir-senha", {
+      auth: null,
+      body: { tokenRecuperacao: "inexistente", novaSenha: "senha-nova-123", confirmarSenha: "senha-nova-123" },
+      status: 400,
+    })
+    // Redefinir encerra as sessões: usa uma conta só para isto.
+    const avulso = await criarUsuario("PROFESSOR")
+    await chamar("POST", "/auth/esqueci-senha", { auth: null, body: { email: avulso.usuario.email }, status: 200 })
+    const tokenRecuperacao = /token=([\w-]+)/.exec(emailsDeTeste.at(-1)?.texto ?? "")?.[1]
+    await chamar("POST", "/auth/redefinir-senha", {
+      auth: null,
+      body: { tokenRecuperacao, novaSenha: "senha-nova-123", confirmarSenha: "senha-nova-123" },
       status: 200,
     })
     await chamar("GET", "/auth/me", { status: 200 })

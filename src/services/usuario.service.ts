@@ -66,7 +66,7 @@ const validateNome = (nome: unknown): string => {
 }
 
 // Minuta: senha e confirmação devem ser iguais.
-const validateConfirmacao = (senha: string, confirmarSenha: unknown): void => {
+export const validateConfirmacao = (senha: string, confirmarSenha: unknown): void => {
   if (typeof confirmarSenha !== "string" || confirmarSenha.length === 0) {
     throw new AppError("Confirme a senha.", 400)
   }
@@ -75,7 +75,7 @@ const validateConfirmacao = (senha: string, confirmarSenha: unknown): void => {
   }
 }
 
-const validateSenha = (senha: unknown): string => {
+export const validateSenha = (senha: unknown): string => {
   if (typeof senha !== "string" || senha.length < MIN_SENHA) {
     throw new AppError(`A senha deve conter pelo menos ${MIN_SENHA} caracteres.`, 400)
   }

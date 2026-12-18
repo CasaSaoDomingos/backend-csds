@@ -29,6 +29,8 @@ export const ACOES_AUDITORIA = [
   "LOGIN_FALHOU",
   "LOGOUT",
   "TOKEN_REUTILIZADO",
+  "SOLICITAR_RECUPERACAO",
+  "REDEFINIR_SENHA",
 ] as const
 export type AcaoAuditoria = (typeof ACOES_AUDITORIA)[number]
 

@@ -171,6 +171,65 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Erro" }
+  /auth/esqueci-senha:
+    post:
+      tags: [Autenticação]
+      operationId: esqueciSenha
+      summary: Pedir o link de redefinição de senha
+      description: |
+        Envia por e-mail um link de uso único para redefinir a senha (válido por `RECUPERACAO_SENHA_MINUTOS`, padrão 30).
+        Responde sempre a mesma mensagem, exista o e-mail ou não, para não revelar quem tem conta.
+        Contas desativadas não recebem o link. Um pedido novo invalida os links anteriores.
+        Aceita 5 pedidos a cada 15 minutos por IP.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email]
+              properties:
+                email: { type: string, maxLength: 254 }
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
+  /auth/redefinir-senha:
+    post:
+      tags: [Autenticação]
+      operationId: redefinirSenha
+      summary: Redefinir a senha com o link do e-mail
+      description: |
+        Troca a senha usando o token do link. O token vale uma vez; link usado, expirado, substituído por
+        um pedido novo ou de conta desativada responde 400. Todas as sessões abertas do usuário são encerradas.
+        Aceita 10 tentativas a cada 15 minutos por IP.
+      security: []
+      x-perfis: [público]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [tokenRecuperacao, novaSenha, confirmarSenha]
+              properties:
+                tokenRecuperacao: { type: string, maxLength: 512 }
+                novaSenha: { type: string, minLength: 8, maxLength: 72 }
+                confirmarSenha: { type: string }
+      responses:
+        "200": { $ref: "#/components/responses/Mensagem" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "429":
+          description: Muitas tentativas.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Erro" }
   /auth/me:
     get:
       tags: [Autenticação]
@@ -2874,6 +2933,8 @@ components:
           LOGIN_FALHOU,
           LOGOUT,
           TOKEN_REUTILIZADO,
+          SOLICITAR_RECUPERACAO,
+          REDEFINIR_SENHA,
           FECHAR,
           REABRIR,
         ]
