@@ -282,6 +282,8 @@ model Crianca {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  eventosIntegracao EventoIntegracao[]
+
   @@index([turmaId])
   @@index([nome])
   @@index([bairro])
@@ -850,4 +852,37 @@ model ParametrosSistema {
   updatedAt       DateTime @updatedAt
 
   @@map("parametros_sistema")
+}
+
+// Integração com os outros módulos (#34): cada módulo tem uma API Key, enviada no
+// cabeçalho X-API-Key. O banco guarda só o hash SHA-256 e um prefixo para identificar a chave.
+model ChaveIntegracao {
+  id           String    @id @default(uuid())
+  moduloOrigem String    @unique @db.VarChar(60)
+  apiKeyHash   String    @unique @db.VarChar(64)
+  prefixo      String    @db.VarChar(12)
+  ativo        Boolean   @default(true)
+  ultimoUsoEm  DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@map("chaves_integracao")
+}
+
+// Eventos enviados pelos outros módulos (#37), guardados para rastreabilidade.
+// O id é o protocolo devolvido ao módulo.
+model EventoIntegracao {
+  id           String   @id @default(uuid())
+  moduloOrigem String   @db.VarChar(60)
+  tipoEvento   String   @db.VarChar(60)
+  criancaId    String?
+  crianca      Crianca? @relation(fields: [criancaId], references: [id], onDelete: SetNull)
+  payload      Json
+  dataHora     DateTime // quando aconteceu, segundo o módulo de origem
+  status       String   @default("RECEBIDO") @db.VarChar(20)
+  recebidoEm   DateTime @default(now())
+
+  @@index([moduloOrigem, recebidoEm])
+  @@index([criancaId])
+  @@map("eventos_integracao")
 }

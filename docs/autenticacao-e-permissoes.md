@@ -128,6 +128,12 @@ Legenda:
 | POST, PUT         | `/dominios/escolaridades`, `/dominios/escolaridades/:id` | Coord.                  |
 | POST, PUT         | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord.                  |
 | GET, PUT          | `/configuracoes/parametrizacoes`                         | Coord.                  |
+| GET               | `/integracao/health`                                     | módulo (API Key)        |
+| POST              | `/integracao/auth/validar-token`                         | módulo (API Key)        |
+| GET               | `/integracao/alunos`, `/integracao/alunos/:id`           | módulo (API Key)        |
+| GET               | `/integracao/alunos/:id/frequencia`                      | módulo (API Key)        |
+| GET               | `/integracao/turmas`                                     | módulo (API Key)        |
+| POST              | `/integracao/eventos/registrar`                          | módulo (API Key)        |
 | GET               | `/auditoria`                                             | ADMIN                   |
 | GET               | `/rankings/comportamento`                                | todos (†)               |
 | POST, GET         | `/rankings/comportamento/fechamentos`                    | Coord.                  |

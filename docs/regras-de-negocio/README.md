@@ -17,6 +17,7 @@ Cada documento descreve as regras e as rotas de um módulo. As permissões por p
 | Ranking de comportamento         | [ranking-comportamento.md](ranking-comportamento.md)           | `/rankings`                                                                       |
 | Página pública                   | [pagina-publica.md](pagina-publica.md)                         | `/publico`                                                                        |
 | Parametrizações do sistema       | [parametrizacoes.md](parametrizacoes.md)                       | `/configuracoes`                                                                  |
+| Integração com outros módulos    | [integracao.md](integracao.md)                                 | `/integracao` (API Key)                                                           |
 
 ## Fluxo da rotina
 
