@@ -30,13 +30,11 @@ Já existentes no backend e fora do protótipo:
 - relatos de comportamento com o contato registrado no histórico;
 - auditoria das ações.
 
-## Ainda por implementar
+## Itens que estavam pendentes
 
-Itens do protótipo, ou definidos depois dele, que ainda não estão no backend:
+Os dois itens que faltavam foram resolvidos, e o épico [backend-csds#15](https://github.com/CasaSaoDomingos/backend-csds/issues/15) está fechado:
 
-| Funcionalidade                     | Issue                                                                        |
-| ---------------------------------- | ---------------------------------------------------------------------------- |
-| Ranking de comportamento por turma | [backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12) |
-| Dados de demonstração              | [backend-csds#14](https://github.com/CasaSaoDomingos/backend-csds/issues/14) |
-
-O acompanhamento completo está no épico [backend-csds#15](https://github.com/CasaSaoDomingos/backend-csds/issues/15).
+| Funcionalidade                     | Como ficou                                                                                                                                                                               |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Ranking de comportamento por turma | Entregue no backend, com fechamentos mensal e anual ([backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12), [regras](regras-de-negocio/ranking-comportamento.md)) |
+| Dados de demonstração              | Ficaram no `database-csds` (`sql/dml/dados-teste.sql`), não no backend ([backend-csds#14](https://github.com/CasaSaoDomingos/backend-csds/issues/14))                                    |
