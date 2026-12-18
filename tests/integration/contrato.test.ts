@@ -444,6 +444,33 @@ describe("contrato OpenAPI: todas as rotas", () => {
       status: 201,
     })
 
+    const plano = await chamar("POST", "/nutricao/planos", {
+      body: { criancaId: ids.crianca, orientacoes: "Cinco refeições por dia, com frutas.", restricoes: "Sem lactose" },
+      status: 201,
+    })
+    await chamar("GET", "/nutricao/planos", { query: `criancaId=${ids.crianca}`, status: 200 })
+    await chamar("PUT", "/nutricao/planos/{id}", {
+      params: { id: plano.body.plano.id },
+      body: { vigenteAte: null },
+      status: 200,
+    })
+    await chamar("PUT", "/nutricao/planos/{id}/encerramento", { params: { id: plano.body.plano.id }, status: 200 })
+    const meta = await chamar("POST", "/nutricao/metas", {
+      body: { criancaId: ids.crianca, tipo: "PESO", valorAlvo: 34, prazo: "2099-12-31" },
+      status: 201,
+    })
+    await chamar("GET", "/nutricao/metas", { query: `criancaId=${ids.crianca}`, status: 200 })
+    await chamar("PUT", "/nutricao/metas/{id}", {
+      params: { id: meta.body.meta.id },
+      body: { observacao: "Ajuste" },
+      status: 200,
+    })
+    await chamar("PUT", "/nutricao/metas/{id}/encerramento", {
+      params: { id: meta.body.meta.id },
+      body: { situacao: "ATINGIDA" },
+      status: 200,
+    })
+
     await chamar("GET", "/relatorios/dashboard", { auth: professor, status: 200 })
     await chamar("GET", "/relatorios/dashboard", { status: 200 })
     await chamar("GET", "/relatorios/dashboard", { auth: admin, status: 200 })

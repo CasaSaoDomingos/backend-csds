@@ -32,6 +32,7 @@ Toda ação que altera dados, além dos logins, gera uma linha imutável na tabe
 | `registro_aula`, `historico`                 | `CRIAR`, `EDITAR`, `EXCLUIR`                                                                                                                       |
 | `relatorio_comportamento`                    | `CRIAR`, `REGISTRAR_LEITURA`, `REGISTRAR_CONTATO`                                                                                                  |
 | `registro_nutricional`, `alerta_nutricional` | `CRIAR`, `EXCLUIR`, `EDITAR` (alerta resolvido)                                                                                                    |
+| `plano_alimentar`, `meta_nutricional`        | `CRIAR`, `EDITAR`, `ENCERRAR` (plano substituído ou encerrado; meta encerrada com a situação final)                                                |
 
 Em `REGISTRAR_PRESENCA`, `alteracoes` traz cada criança marcada, com o status anterior e o novo.
 

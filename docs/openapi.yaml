@@ -2099,6 +2099,231 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
 
+  /nutricao/planos:
+    get:
+      tags: [Nutrição]
+      operationId: listarPlanosAlimentares
+      summary: Listar planos alimentares
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: ativo, in: query, schema: { type: boolean } }
+      responses:
+        "200":
+          description: Planos, do ativo para o mais antigo.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/PlanoAlimentar" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    post:
+      tags: [Nutrição]
+      operationId: criarPlanoAlimentar
+      summary: Criar plano alimentar (encerra o ativo anterior)
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId, orientacoes]
+              properties:
+                criancaId: { type: string }
+                orientacoes: { type: string, minLength: 10, maxLength: 5000 }
+                restricoes: { type: [string, "null"], maxLength: 2000 }
+                vigenteDe: { $ref: "#/components/schemas/Data" }
+                vigenteAte: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+      responses:
+        "201":
+          description: Plano criado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, plano]
+                properties:
+                  message: { type: string }
+                  plano: { $ref: "#/components/schemas/PlanoAlimentar" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /nutricao/planos/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: editarPlanoAlimentar
+      summary: Editar o plano ativo
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                orientacoes: { type: string, minLength: 10, maxLength: 5000 }
+                restricoes: { type: [string, "null"], maxLength: 2000 }
+                vigenteDe: { $ref: "#/components/schemas/Data" }
+                vigenteAte: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+      responses:
+        "200":
+          description: Plano atualizado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, plano]
+                properties:
+                  message: { type: string }
+                  plano: { $ref: "#/components/schemas/PlanoAlimentar" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /nutricao/planos/{id}/encerramento:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: encerrarPlanoAlimentar
+      summary: Encerrar o plano ativo
+      x-perfis: [COORDENADOR, ADMIN]
+      responses:
+        "200":
+          description: Plano encerrado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, plano]
+                properties:
+                  message: { type: string }
+                  plano: { $ref: "#/components/schemas/PlanoAlimentar" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /nutricao/metas:
+    get:
+      tags: [Nutrição]
+      operationId: listarMetasNutricionais
+      summary: Listar metas com o progresso
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - { name: criancaId, in: query, schema: { type: string } }
+        - { name: situacao, in: query, schema: { $ref: "#/components/schemas/SituacaoMetaNutricional" } }
+      responses:
+        "200":
+          description: Metas, das em andamento para as encerradas.
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: "#/components/schemas/MetaNutricional" } }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+    post:
+      tags: [Nutrição]
+      operationId: criarMetaNutricional
+      summary: Criar meta de peso ou IMC
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [criancaId, tipo, valorAlvo, prazo]
+              properties:
+                criancaId: { type: string }
+                tipo: { type: string, enum: [PESO, IMC] }
+                valorAlvo: { type: number, description: "PESO de 2 a 200 kg; IMC de 8 a 60." }
+                prazo: { $ref: "#/components/schemas/Data" }
+                observacao: { type: [string, "null"], maxLength: 2000 }
+      responses:
+        "201":
+          description: Meta criada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, meta]
+                properties:
+                  message: { type: string }
+                  meta: { $ref: "#/components/schemas/MetaNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+  /nutricao/metas/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: editarMetaNutricional
+      summary: Editar uma meta em andamento
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                valorAlvo: { type: number, description: "PESO de 2 a 200 kg; IMC de 8 a 60." }
+                prazo: { $ref: "#/components/schemas/Data" }
+                observacao: { type: [string, "null"], maxLength: 2000 }
+      responses:
+        "200":
+          description: Meta atualizada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, meta]
+                properties:
+                  message: { type: string }
+                  meta: { $ref: "#/components/schemas/MetaNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+  /nutricao/metas/{id}/encerramento:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    put:
+      tags: [Nutrição]
+      operationId: encerrarMetaNutricional
+      summary: Encerrar a meta com a situação final
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [situacao]
+              properties:
+                situacao: { type: string, enum: [ATINGIDA, NAO_ATINGIDA, CANCELADA] }
+                observacao: { type: [string, "null"], maxLength: 2000 }
+      responses:
+        "200":
+          description: Meta encerrada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, meta]
+                properties:
+                  message: { type: string }
+                  meta: { $ref: "#/components/schemas/MetaNutricional" }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
+
   # ================================================================ Relatórios
   /relatorios/dashboard:
     get:
@@ -3251,6 +3476,7 @@ components:
           TOKEN_REUTILIZADO,
           SOLICITAR_RECUPERACAO,
           REDEFINIR_SENHA,
+          ENCERRAR,
           FECHAR,
           REABRIR,
         ]
@@ -3279,6 +3505,8 @@ components:
           tipo_moradia,
           parametros,
           fechamento_ranking,
+          plano_alimentar,
+          meta_nutricional,
         ]
 
     # ---------------------------------------------------------------- Auditoria
@@ -4159,6 +4387,82 @@ components:
         createdAt: { $ref: "#/components/schemas/DataHora" }
         crianca: { $ref: "#/components/schemas/Ref" }
         resolvidoPor: { $ref: "#/components/schemas/RefOpcional" }
+
+    PlanoAlimentar:
+      type: object
+      required:
+        [
+          id,
+          orientacoes,
+          restricoes,
+          vigenteDe,
+          vigenteAte,
+          ativo,
+          encerradoEm,
+          createdAt,
+          updatedAt,
+          crianca,
+          criadoPor,
+          encerradoPor,
+        ]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        orientacoes: { type: string }
+        restricoes: { type: [string, "null"] }
+        vigenteDe: { $ref: "#/components/schemas/Data" }
+        vigenteAte: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+        ativo: { type: boolean }
+        encerradoEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        crianca: { $ref: "#/components/schemas/Ref" }
+        criadoPor: { $ref: "#/components/schemas/RefOpcional" }
+        encerradoPor: { $ref: "#/components/schemas/RefOpcional" }
+    SituacaoMetaNutricional:
+      type: string
+      enum: [EM_ANDAMENTO, ATINGIDA, NAO_ATINGIDA, CANCELADA]
+    MetaNutricional:
+      type: object
+      required:
+        [
+          id,
+          tipo,
+          valorInicial,
+          valorAlvo,
+          prazo,
+          situacao,
+          observacao,
+          encerradaEm,
+          createdAt,
+          updatedAt,
+          crianca,
+          criadoPor,
+          encerradaPor,
+          valorAtual,
+          medidoEm,
+          progresso,
+          alvoAlcancado,
+          prazoVencido,
+        ]
+      properties:
+        id: { $ref: "#/components/schemas/Uuid" }
+        tipo: { type: string, enum: [PESO, IMC] }
+        valorInicial: { type: [number, "null"], description: "Valor da última medição quando a meta foi criada." }
+        valorAlvo: { type: number }
+        prazo: { $ref: "#/components/schemas/Data" }
+        situacao: { $ref: "#/components/schemas/SituacaoMetaNutricional" }
+        observacao: { type: [string, "null"] }
+        encerradaEm: { oneOf: [{ $ref: "#/components/schemas/DataHora" }, { type: "null" }] }
+        createdAt: { $ref: "#/components/schemas/DataHora" }
+        updatedAt: { $ref: "#/components/schemas/DataHora" }
+        crianca: { $ref: "#/components/schemas/Ref" }
+        criadoPor: { $ref: "#/components/schemas/RefOpcional" }
+        encerradaPor: { $ref: "#/components/schemas/RefOpcional" }
+        valorAtual: { type: [number, "null"], description: "Peso ou IMC da última medição." }
+        medidoEm: { oneOf: [{ $ref: "#/components/schemas/Data" }, { type: "null" }] }
+        progresso: { type: [integer, "null"], minimum: 0, maximum: 100 }
+        alvoAlcancado: { type: boolean }
+        prazoVencido: { type: boolean }
 
     # ---------------------------------------------------------------- Relatórios
     LinhaFrequencia:
