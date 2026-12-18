@@ -88,5 +88,3 @@ Todos os números são **calculados a cada requisição**, direto do banco, sem 
 - os alertas nutricionais abertos.
 
 Tudo sai de um número fixo de consultas, sem uma consulta por oficina.
-
-Ainda faltam as colocações nos rankings fechados ([backend-csds#12](https://github.com/CasaSaoDomingos/backend-csds/issues/12)).
