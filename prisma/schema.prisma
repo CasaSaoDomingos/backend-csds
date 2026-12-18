@@ -100,6 +100,11 @@ model Usuario {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
+  planosCriados    PlanoAlimentar[]  @relation("PlanoCriadoPor")
+  planosEncerrados PlanoAlimentar[]  @relation("PlanoEncerradoPor")
+  metasCriadas     MetaNutricional[] @relation("MetaCriadaPor")
+  metasEncerradas  MetaNutricional[] @relation("MetaEncerradaPor")
+
   @@index([role])
   @@map("usuarios")
 }
@@ -283,6 +288,9 @@ model Crianca {
   updatedAt DateTime @updatedAt
 
   eventosIntegracao EventoIntegracao[]
+
+  planosAlimentares PlanoAlimentar[]
+  metasNutricionais MetaNutricional[]
 
   @@index([turmaId])
   @@index([nome])
@@ -885,4 +893,67 @@ model EventoIntegracao {
   @@index([moduloOrigem, recebidoEm])
   @@index([criancaId])
   @@map("eventos_integracao")
+}
+
+// Plano alimentar da criança (#45). Só um ativo por criança (índice parcial na migração):
+// criar um novo encerra o anterior, que fica no histórico.
+model PlanoAlimentar {
+  id          String    @id @default(uuid())
+  criancaId   String
+  crianca     Crianca   @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+  orientacoes String    @db.Text
+  restricoes  String?   @db.Text
+  vigenteDe   DateTime  @db.Date
+  vigenteAte  DateTime? @db.Date
+  ativo       Boolean   @default(true)
+
+  criadoPorId    String?
+  criadoPor      Usuario?  @relation("PlanoCriadoPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  encerradoEm    DateTime?
+  encerradoPorId String?
+  encerradoPor   Usuario?  @relation("PlanoEncerradoPor", fields: [encerradoPorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([criancaId, ativo])
+  @@map("planos_alimentares")
+}
+
+enum TipoMetaNutricional {
+  PESO
+  IMC
+}
+
+enum SituacaoMetaNutricional {
+  EM_ANDAMENTO
+  ATINGIDA
+  NAO_ATINGIDA
+  CANCELADA
+}
+
+// Meta de peso ou IMC (#45). O progresso sai da última medição, comparada com o valor
+// que a criança tinha quando a meta foi criada (valorInicial).
+model MetaNutricional {
+  id           String                  @id @default(uuid())
+  criancaId    String
+  crianca      Crianca                 @relation(fields: [criancaId], references: [id], onDelete: Cascade)
+  tipo         TipoMetaNutricional
+  valorInicial Decimal?                @db.Decimal(5, 2) // última medição na criação; null se não havia
+  valorAlvo    Decimal                 @db.Decimal(5, 2)
+  prazo        DateTime                @db.Date
+  situacao     SituacaoMetaNutricional @default(EM_ANDAMENTO)
+  observacao   String?                 @db.Text
+
+  criadoPorId    String?
+  criadoPor      Usuario?  @relation("MetaCriadaPor", fields: [criadoPorId], references: [id], onDelete: SetNull)
+  encerradaEm    DateTime?
+  encerradaPorId String?
+  encerradaPor   Usuario?  @relation("MetaEncerradaPor", fields: [encerradaPorId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([criancaId, situacao])
+  @@map("metas_nutricionais")
 }

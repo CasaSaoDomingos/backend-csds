@@ -120,6 +120,12 @@ Legenda:
 | DELETE            | `/nutricao/registros/:id`                                | Coord.                  |
 | GET, POST         | `/nutricao/alertas`                                      | Coord.                  |
 | PUT               | `/nutricao/alertas/:id/resolucao`                        | Coord.                  |
+| GET, POST         | `/nutricao/planos`                                       | Coord.                  |
+| PUT               | `/nutricao/planos/:id`                                   | Coord.                  |
+| PUT               | `/nutricao/planos/:id/encerramento`                      | Coord.                  |
+| GET, POST         | `/nutricao/metas`                                        | Coord.                  |
+| PUT               | `/nutricao/metas/:id`                                    | Coord.                  |
+| PUT               | `/nutricao/metas/:id/encerramento`                       | Coord.                  |
 | GET               | `/relatorios/dashboard`                                  | todos (†)               |
 | GET               | `/relatorios/analise-social`                             | Coord.                  |
 | GET               | `/relatorios/frequencia`                                 | Coord.                  |
