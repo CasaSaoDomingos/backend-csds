@@ -67,6 +67,14 @@ const smtp = smtpHost
     }
   : null
 
+// Quantos proxies ficam entre a internet e a API (o do Render, por exemplo). Com 0, o padrão,
+// o IP de quem chama é o da conexão. Atrás de um proxy, sem isso, todas as requisições parecem
+// vir do proxy e dividem o mesmo limite de tentativas (10 logins a cada 15 minutos para todos).
+const trustProxy = Number(process.env.TRUST_PROXY?.trim() || "0")
+if (!Number.isInteger(trustProxy) || trustProxy < 0 || trustProxy > 10) {
+  throw new Error("TRUST_PROXY deve ser um número inteiro de 0 a 10 (quantos proxies ficam na frente da API).")
+}
+
 // Contato exibido na página pública. Opcional: o que não estiver configurado vai como null.
 const textoOpcional = (raw: string | undefined): string | null => raw?.trim() || null
 
@@ -84,6 +92,7 @@ export const env = {
     .filter(Boolean),
   recuperacaoSenhaMinutos,
   frontendUrl,
+  trustProxy,
   smtp,
   contato: {
     email: textoOpcional(process.env.CONTATO_EMAIL),

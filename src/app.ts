@@ -10,6 +10,12 @@ import { errorHandler } from "./middlewares/error.middleware"
 
 const app = express()
 
+// Atrás de um proxy, o IP de quem chama vem no X-Forwarded-For. Confiar só nos últimos
+// TRUST_PROXY endereços impede que alguém escape do limite de tentativas inventando o cabeçalho.
+if (env.trustProxy > 0) {
+  app.set("trust proxy", env.trustProxy)
+}
+
 // Contexto por requisição (quem está autenticado), usado pela auditoria.
 app.use(contextoMiddleware)
 
@@ -36,6 +42,12 @@ app.get("/health", async (_req, res) => {
   } catch {
     res.status(503).json({ status: "Offline", banco: "desconectado" })
   }
+})
+
+// O IP de quem chama, como a API o enxerga. Serve para acertar o TRUST_PROXY no deploy:
+// o valor certo é o menor que faz aparecer o seu próprio IP.
+app.get("/health/ip", (req, res) => {
+  res.status(200).json({ ip: req.ip ?? null })
 })
 
 app.use(routes)
