@@ -54,6 +54,8 @@ O `db:seed` roda dois scripts, nesta ordem:
 
 Para criar o primeiro administrador sem tocar em um usuário existente, use `npm run create-admin`: se o e-mail já existir, o script não faz nada.
 
+Para testar com o sistema cheio de dados fictícios, use o [database-csds](https://github.com/CasaSaoDomingos/database-csds) apontando para o mesmo banco: `npm run db:seed:demo` cria turmas, oficinas, alunos, aulas com chamada, relatos e medições, e `npm run db:limpar -- --confirmar` apaga tudo e deixa só os domínios e o ADMIN. O passo a passo e os usuários de demonstração estão no README de lá.
+
 Para dar acesso a outro módulo, crie a API Key dele com `npm run integracao:chave -- <modulo>`. Veja a [integração](regras-de-negocio/integracao.md).
 
 Não existe cadastro público nem tela de primeiro acesso. Os demais usuários são criados por um administrador, por `POST /usuarios`. Veja o [ADR 0003](adr/0003-primeiro-admin-por-script.md).

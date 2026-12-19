@@ -37,7 +37,13 @@ import {
   validateText,
 } from "../lib/validators"
 import { responsavelSelect } from "./responsavel.service"
-import { alteracoesEntre, registrarAuditoria } from "../lib/auditoria"
+import {
+  alteracoesEntre,
+  nomeDaCrianca,
+  nomeDoResponsavel,
+  PARENTESCO_LEGIVEL,
+  registrarAuditoria,
+} from "../lib/auditoria"
 
 const PARENTESCOS = Object.values(Parentesco)
 
@@ -881,12 +887,13 @@ export class CriancaService {
   // Vínculos com responsáveis (sempre existe no máximo um "principal" por criança)
 
   public async addResponsavel(criancaId: string, data: VinculoData) {
-    await assertCriancaExists(criancaId)
+    const crianca = await assertCriancaExists(criancaId)
 
     const responsavelId = validateRequiredId(data?.responsavelId, "responsavelId")
     const parentesco = validateEnum(data?.parentesco, PARENTESCOS, "parentesco")
 
-    if (!(await prisma.responsavel.findUnique({ where: { id: responsavelId } }))) {
+    const responsavel = await prisma.responsavel.findUnique({ where: { id: responsavelId }, select: { nome: true } })
+    if (!responsavel) {
       throw new AppError("Responsável não encontrado.", 404)
     }
 
@@ -921,7 +928,9 @@ export class CriancaService {
         acao: "VINCULAR",
         entidade: "vinculo_responsavel",
         entidadeId: criancaId,
-        descricao: `Responsável ${responsavelId} vinculado (${parentesco}${principal ? ", principal" : ""}).`,
+        descricao:
+          `${responsavel.nome} vinculado(a) a ${crianca.nome} como ${PARENTESCO_LEGIVEL[parentesco]}` +
+          `${principal ? ", contato principal" : ""}.`,
       })
       return tx.criancaResponsavel.create({
         data: {
@@ -967,6 +976,8 @@ export class CriancaService {
       }
     }
 
+    const [nomeResponsavel, nomeAluno] = await Promise.all([nomeDoResponsavel(responsavelId), nomeDaCrianca(criancaId)])
+
     return prisma.$transaction(async (tx) => {
       if (tornarPrincipal) {
         await tx.criancaResponsavel.updateMany({
@@ -979,7 +990,7 @@ export class CriancaService {
         acao: "EDITAR",
         entidade: "vinculo_responsavel",
         entidadeId: criancaId,
-        descricao: `Vínculo com o responsável ${responsavelId}.`,
+        descricao: `Vínculo de ${nomeResponsavel} com ${nomeAluno}.`,
         alteracoes: alteracoesEntre(vinculo, payload),
       })
       return tx.criancaResponsavel.update({
@@ -998,13 +1009,15 @@ export class CriancaService {
       throw new AppError("Vínculo não encontrado.", 404)
     }
 
+    const [nomeResponsavel, nomeAluno] = await Promise.all([nomeDoResponsavel(responsavelId), nomeDaCrianca(criancaId)])
+
     await prisma.$transaction(async (tx) => {
       await tx.criancaResponsavel.delete({ where: { id: vinculo.id } })
       await registrarAuditoria(tx, {
         acao: "DESVINCULAR",
         entidade: "vinculo_responsavel",
         entidadeId: criancaId,
-        descricao: `Responsável ${responsavelId} desvinculado.`,
+        descricao: `${nomeResponsavel} deixou de ser responsável por ${nomeAluno}.`,
       })
 
       // Se saiu o principal, o vínculo mais antigo que sobrar assume.

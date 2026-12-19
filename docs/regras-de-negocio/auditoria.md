@@ -26,7 +26,7 @@ Toda ação que altera dados, além dos logins, gera uma linha imutável na tabe
 | `escolaridade`, `tipo_moradia`               | `CRIAR`, `EDITAR`                                                                                                                                  |
 | `parametros`                                 | `EDITAR`, com os valores antes e depois                                                                                                            |
 | `matricula`                                  | `CRIAR`, `EDITAR` (mudança de status e rematrícula)                                                                                                |
-| `horario`, `dia_nao_letivo`                  | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`, com o número de sessões removidas                                                                     |
+| `horario`, `dia_nao_letivo`                  | `CRIAR`, `EDITAR`, `DESATIVAR` ou `EXCLUIR`, com o número de aulas removidas                                                                       |
 | `sessao`                                     | `CRIAR`, `GERAR`, `EDITAR`, `REMARCAR`, `CANCELAR`, `EXCLUIR`, `ABRIR_CHAMADA`, `REGISTRAR_PRESENCA`                                               |
 | `justificativa`                              | `CRIAR`, `EDITAR`, `AVALIAR`                                                                                                                       |
 | `registro_aula`, `historico`                 | `CRIAR`, `EDITAR`, `EXCLUIR`                                                                                                                       |
@@ -35,6 +35,25 @@ Toda ação que altera dados, além dos logins, gera uma linha imutável na tabe
 | `plano_alimentar`, `meta_nutricional`        | `CRIAR`, `EDITAR`, `ENCERRAR` (plano substituído ou encerrado; meta encerrada com a situação final)                                                |
 
 Em `REGISTRAR_PRESENCA`, `alteracoes` traz cada criança marcada, com o status anterior e o novo.
+
+## Leitura por quem não é técnico
+
+A tela de auditoria é usada pela administração da Casa, não por programadores. Por isso:
+
+- A `descricao` é escrita em linguagem comum, com o nome como era na hora da ação: "Falta de Ana
+  Lima justificada (Futsal · Manhã A · 18/12/2026 às 08:00).", "Joana Lima vinculado(a) a Ana Lima
+  como mãe, contato principal.", "Alerta automático: o IMC de Ana Lima caiu de 17,8 para 16,6.".
+  Nada de códigos, datas no formato do banco (`2026-12-18`) ou valores em maiúsculas (`PENDENTE`);
+  os rótulos ficam em `src/lib/auditoria.ts` e um teste confere todas as descrições.
+- Cada registro da lista vem com `nomes`: o nome de cada id que ele cita (no `entidadeId`, nas
+  chaves e nos valores de `alteracoes` e, nos registros antigos, dentro da `descricao`), para a
+  tela mostrar "Ana Clara Monteiro" ou "Futsal · Manhã A · 18/12/2026 às 08:00" em vez de um
+  código. Resolve alunos, usuários, turmas, oficinas, responsáveis, aulas, horários e presenças;
+  um id que não existe mais fica de fora.
+- O frontend traduz o resto: nome de cada campo ("Ativa", "Data de nascimento"), `true`/`false`
+  como "Sim"/"Não", datas no formato brasileiro, status por extenso e dado sensível como
+  "alterado (dado protegido)". As descrições gravadas antes desta regra (com código, data do banco
+  ou `PENDENTE`) também são traduzidas na tela.
 
 ## Rotas
 

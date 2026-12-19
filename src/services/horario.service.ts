@@ -8,7 +8,9 @@ import {
   assertTurmaAtiva,
 } from "../lib/calendario"
 import {
+  addDays,
   assertIntervaloHoras,
+  diffInDays,
   parseDiaSemanaQuery,
   todayDateOnly,
   validateDiaSemana,
@@ -22,8 +24,9 @@ import {
   validateIdList,
   validateRequiredId,
 } from "../lib/validators"
-import { removerSessoesFuturas } from "./sessao.service"
-import { alteracoesEntre, comAuditoria, registrarAuditoria } from "../lib/auditoria"
+import { removerSessoesFuturas, SessaoService } from "./sessao.service"
+import { alteracoesEntre, comAuditoria, DIAS_SEMANA, quantidade, registrarAuditoria } from "../lib/auditoria"
+import { AuthUser } from "../middlewares/auth.middleware"
 
 export interface CreateHorarioData {
   oficinaId: string
@@ -45,6 +48,18 @@ export interface UpdateHorarioData {
   vigenteDe?: string
   vigenteAte?: string | null
   ativo?: boolean
+}
+
+// Agendamento: a mesma oficina, turma e horário em vários dias da semana, dentro de um período.
+export interface AgendarAulasData {
+  oficinaId: string
+  turmaId: string
+  diasSemana: number[]
+  horaInicio: string
+  horaFim: string
+  vigenteDe: string
+  vigenteAte: string
+  professorIds?: string[]
 }
 
 export interface SetHorarioProfessoresData {
@@ -91,6 +106,10 @@ const getHorarioOrFail = async (id: string) => {
   }
   return horario
 }
+
+// Mesmo limite da geração de sessões, que roda logo depois do agendamento.
+const MAX_DIAS_AGENDAMENTO = 366
+const NOMES_DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"]
 
 // Datas de vigência: 'de' obrigatório (padrão = hoje) e 'ate' opcional (sem fim).
 const parseVigencia = (de: unknown, ate: unknown, fallbackDe: Date) => {
@@ -168,11 +187,91 @@ export class HorarioService {
         acao: "CRIAR",
         entidade: "horario",
         entidadeId: criado.id,
-        descricao: `Horário semanal: dia ${diaSemana}, ${horaInicio} às ${horaFim}.`,
+        descricao: `Horário de ${criado.oficina.nome} · ${criado.turma.nome}: ${DIAS_SEMANA[diaSemana]}, ${horaInicio} às ${horaFim}.`,
       }),
     )
 
     return formatHorario(horario)
+  }
+
+  // Cria um horário por dia da semana escolhido, todos com o mesmo período, e já gera as aulas.
+  // Os horários entram numa única transação: se um professor tiver conflito em um dos dias,
+  // nada é criado.
+  public async agendarAulas(actor: AuthUser, data: AgendarAulasData) {
+    const oficinaId = validateRequiredId(data?.oficinaId, "oficinaId")
+    const turmaId = validateRequiredId(data?.turmaId, "turmaId")
+    if (!Array.isArray(data?.diasSemana) || data.diasSemana.length === 0) {
+      throw new AppError("Escolha ao menos um dia da semana.", 400)
+    }
+    const diasSemana = [...new Set(data.diasSemana.map((dia) => validateDiaSemana(dia)))].sort((a, b) => a - b)
+    const horaInicio = validateHora(data?.horaInicio, "O horário inicial")
+    const horaFim = validateHora(data?.horaFim, "O horário final")
+    assertIntervaloHoras(horaInicio, horaFim)
+    if (data?.vigenteDe === undefined || data?.vigenteAte === undefined || data?.vigenteAte === null) {
+      throw new AppError("Informe a data inicial e a data final do período.", 400)
+    }
+    const { vigenteDe, vigenteAte } = parseVigencia(data.vigenteDe, data.vigenteAte, todayDateOnly())
+    const fim = vigenteAte as Date
+    if (diffInDays(vigenteDe, fim) + 1 > MAX_DIAS_AGENDAMENTO) {
+      throw new AppError(`O período pode ter no máximo ${MAX_DIAS_AGENDAMENTO} dias.`, 400)
+    }
+
+    // Um período curto pode não ter algum dos dias escolhidos (ex.: só de segunda a quarta).
+    const diasNoPeriodo = new Set<number>()
+    for (let dia = vigenteDe; dia.getTime() <= fim.getTime() && diasNoPeriodo.size < 7; dia = addDays(dia, 1)) {
+      diasNoPeriodo.add(dia.getUTCDay())
+    }
+    const ausentes = diasSemana.filter((dia) => !diasNoPeriodo.has(dia))
+    if (ausentes.length > 0) {
+      throw new AppError(`O período escolhido não tem ${ausentes.map((dia) => NOMES_DIAS[dia]).join(", ")}.`, 400)
+    }
+
+    const professorIds = data?.professorIds === undefined ? [] : validateIdList(data.professorIds, "professorIds")
+
+    await assertOficinaAtiva(oficinaId)
+    await assertTurmaAtiva(turmaId)
+    await assertProfessoresValidos(professorIds)
+    for (const diaSemana of diasSemana) {
+      await assertProfessoresLivresNoHorario(professorIds, diaSemana, horaInicio, horaFim, vigenteDe, vigenteAte)
+    }
+
+    const horarios = await prisma.$transaction(async (tx) => {
+      const criados = []
+      for (const diaSemana of diasSemana) {
+        const horario = await tx.horarioRecorrente.create({
+          data: {
+            oficinaId,
+            turmaId,
+            diaSemana,
+            horaInicio,
+            horaFim,
+            vigenteDe,
+            vigenteAte,
+            professores: { create: professorIds.map((professorId) => ({ professorId })) },
+          },
+          select: horarioSelect,
+        })
+        await registrarAuditoria(tx, {
+          acao: "CRIAR",
+          entidade: "horario",
+          entidadeId: horario.id,
+          descricao: `Horário de ${horario.oficina.nome} · ${horario.turma.nome}: ${DIAS_SEMANA[diaSemana]}, ${horaInicio} às ${horaFim}.`,
+        })
+        criados.push(horario)
+      }
+      return criados
+    })
+
+    const geracao = await new SessaoService().gerarSessoes(actor, {
+      de: data.vigenteDe,
+      ate: data.vigenteAte,
+      horarioIds: horarios.map((horario) => horario.id),
+    })
+
+    return {
+      horarios: horarios.map(formatHorario),
+      aulas: { criadas: geracao.criadas, jaExistentes: geracao.jaExistentes },
+    }
   }
 
   // Alterar o modelo só reescreve sessões futuras ainda AGENDADAS e sem chamada registrada.
@@ -249,7 +348,8 @@ export class HorarioService {
         acao: "EDITAR",
         entidade: "horario",
         entidadeId: id,
-        descricao: removidas > 0 ? `Sessões futuras removidas: ${removidas}.` : null,
+        descricao:
+          removidas > 0 ? `${quantidade(removidas, "aula futura removida", "aulas futuras removidas")}.` : null,
         alteracoes: alteracoesEntre(atual, {
           oficinaId,
           turmaId,
@@ -314,7 +414,10 @@ export class HorarioService {
         acao: "EDITAR",
         entidade: "horario",
         entidadeId: id,
-        descricao: `Professores do horário e de ${sessaoIds.length} sessão(ões) futura(s) atualizados.`,
+        descricao:
+          sessaoIds.length > 0
+            ? `Professores do horário atualizados, também em ${quantidade(sessaoIds.length, "aula futura", "aulas futuras")}.`
+            : "Professores do horário atualizados.",
         alteracoes: {
           professorIds: {
             de: atual.professores.map((item) => item.professorId).join(","),
@@ -340,7 +443,10 @@ export class HorarioService {
         acao: "DESATIVAR",
         entidade: "horario",
         entidadeId: id,
-        descricao: `Sessões futuras removidas: ${total}.`,
+        descricao:
+          total > 0
+            ? `Horário desativado: ${quantidade(total, "aula futura removida", "aulas futuras removidas")}.`
+            : "Horário desativado. Não havia aulas futuras para remover.",
       })
       return total
     })

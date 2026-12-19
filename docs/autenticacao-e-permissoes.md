@@ -97,6 +97,7 @@ Legenda:
 | GET               | `/horarios`, `/horarios/:id`                             | todos                   |
 | POST, PUT, DELETE | `/horarios`, `/horarios/:id`                             | Coord.                  |
 | PUT               | `/horarios/:id/professores`                              | Coord.                  |
+| POST              | `/horarios/agendamento`                                  | Coord.                  |
 | GET               | `/dias-nao-letivos`                                      | todos                   |
 | POST, DELETE      | `/dias-nao-letivos`, `/dias-nao-letivos/:id`             | Coord.                  |
 | GET               | `/sessoes`                                               | todos (†)               |
@@ -143,6 +144,7 @@ Legenda:
 | GET               | `/auditoria`                                             | ADMIN                   |
 | GET               | `/rankings/comportamento`                                | todos (†)               |
 | POST, GET         | `/rankings/comportamento/fechamentos`                    | Coord.                  |
+| GET               | `/rankings/comportamento/fechamentos/situacao`           | Coord.                  |
 | GET               | `/rankings/comportamento/fechamentos/:id`                | Coord.                  |
 | POST              | `/rankings/comportamento/fechamentos/:id/reabertura`     | ADMIN                   |
 | GET               | `/publico/institucional`                                 | público                 |

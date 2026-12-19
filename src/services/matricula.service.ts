@@ -195,7 +195,12 @@ export class MatriculaService {
 
     if (status === "ATIVA") {
       if (!matricula.crianca.ativo) throw new AppError("A criança está desativada.", 400)
-      if (!matricula.oficina.ativa) throw new AppError("A oficina está desativada.", 400)
+      if (!matricula.oficina.ativa) {
+        throw new AppError(
+          `A oficina ${matricula.oficina.nome} está desativada. Reative a oficina em Oficinas (Editar → Ativa) antes de reativar a matrícula.`,
+          400,
+        )
+      }
       await conferirRegrasMatricula(matricula.crianca, matricula.id)
       if (matricula.status === "ENCERRADA") payload.inicioEm = todayDateOnly()
     }

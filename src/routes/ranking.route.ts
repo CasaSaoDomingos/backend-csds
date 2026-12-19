@@ -19,6 +19,10 @@ rankingRoutes.post("/comportamento/fechamentos", authorizeRoles("COORDENADOR", "
 rankingRoutes.get("/comportamento/fechamentos", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
   rankingController.listarFechamentos(req, res, next),
 )
+// Antes de /:id, senão "situacao" seria lido como um id.
+rankingRoutes.get("/comportamento/fechamentos/situacao", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
+  rankingController.situacaoFechamento(req, res, next),
+)
 rankingRoutes.get("/comportamento/fechamentos/:id", authorizeRoles("COORDENADOR", "ADMIN"), (req, res, next) =>
   rankingController.detalharFechamento(req, res, next),
 )

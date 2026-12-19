@@ -12,7 +12,7 @@ import {
   validateOptionalText,
   validateRequiredId,
 } from "../lib/validators"
-import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
+import { alteracoesEntre, comAuditoria, dataBr, nomeDaCrianca } from "../lib/auditoria"
 
 export interface CreateRegistroAulaData {
   criancaId: string
@@ -153,6 +153,10 @@ export class RegistroAulaService {
       if (!oficina) throw new AppError("Oficina não encontrada.", 404)
     }
 
+    const [nomeAluno, oficina] = await Promise.all([
+      nomeDaCrianca(criancaId),
+      prisma.oficina.findUnique({ where: { id: oficinaId }, select: { nome: true } }),
+    ])
     const registro = await comAuditoria(
       (tx) =>
         tx.registroAula.create({
@@ -163,7 +167,7 @@ export class RegistroAulaService {
         acao: "CRIAR",
         entidade: "registro_aula",
         entidadeId: criado.id,
-        descricao: `Registro de aula da criança ${criancaId}.`,
+        descricao: `Nota ou observação de ${nomeAluno} em ${oficina?.nome ?? "oficina removida"} (${dataBr(dia)}).`,
       }),
     )
 

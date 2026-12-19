@@ -19,6 +19,15 @@ O calendário tem três peças:
 - Aulas passadas ou com presença registrada nunca são alteradas.
 - `DELETE` desativa o horário e remove as sessões futuras sem chamada.
 
+### Agendamento
+
+`POST /horarios/agendamento` é o caminho usado pela tela do calendário para agendar uma oficina:
+
+- recebe a oficina, a turma, os **dias da semana** (`diasSemana`, um ou mais), o horário, os professores e o **período** (`vigenteDe` e `vigenteAte`, os dois obrigatórios, de até 366 dias);
+- cria um horário recorrente por dia escolhido, todos com o mesmo período, numa única transação: se um professor tiver conflito em um dos dias, nada é criado (409);
+- recusa (400) um dia da semana que não existe no período, por exemplo sábado num período de segunda a quarta;
+- em seguida gera as aulas do período só desses horários, com as mesmas regras de `POST /sessoes/gerar`, e devolve `horarios` e `aulas` (`criadas` e `jaExistentes`).
+
 ## Dias não letivos
 
 - Recebem `data`, `descricao` e `turmaId` opcional. Sem turma, o dia vale para todas.
@@ -52,23 +61,24 @@ Data, horário e status só mudam por estes dois fluxos, que exigem **justificat
 
 ## Rotas
 
-| Método | Rota                        | Quem                         | O que faz                                                                                        |
-| ------ | --------------------------- | ---------------------------- | ------------------------------------------------------------------------------------------------ |
-| GET    | `/horarios`                 | todos                        | Lista (filtros `turmaId`, `oficinaId`, `professorId`, `diaSemana` e `ativo`)                     |
-| GET    | `/horarios/:id`             | todos                        | Detalhe                                                                                          |
-| POST   | `/horarios`                 | Coord.                       | `{ oficinaId, turmaId, diaSemana, horaInicio, horaFim, vigenteDe?, vigenteAte?, professorIds? }` |
-| PUT    | `/horarios/:id`             | Coord.                       | Edita e devolve `sessoesRemovidas`                                                               |
-| PUT    | `/horarios/:id/professores` | Coord.                       | `{ professorIds }`, que também atualiza as sessões futuras agendadas                             |
-| DELETE | `/horarios/:id`             | Coord.                       | Desativa                                                                                         |
-| GET    | `/dias-nao-letivos`         | todos                        | Lista (filtros `de`, `ate` e `turmaId`)                                                          |
-| POST   | `/dias-nao-letivos`         | Coord.                       | `{ data, descricao, turmaId? }`                                                                  |
-| DELETE | `/dias-nao-letivos/:id`     | Coord.                       | Remove                                                                                           |
-| GET    | `/sessoes`                  | todos                        | Calendário (filtros `de`, `ate`, `turmaId`, `oficinaId`, `professorId`, `status` e `remarcadas`) |
-| GET    | `/sessoes/:id`              | professor escalado ou Coord. | Detalhe                                                                                          |
-| POST   | `/sessoes`                  | Coord.                       | Sessão avulsa: `{ oficinaId, turmaId, data, horaInicio, horaFim, professorIds?, observacao? }`   |
-| POST   | `/sessoes/gerar`            | Coord.                       | `{ de, ate, turmaId?, oficinaId?, horarioIds? }`                                                 |
-| PUT    | `/sessoes/:id`              | Coord.                       | Edita observação, turma ou oficina                                                               |
-| POST   | `/sessoes/:id/remarcacao`   | Coord.                       | `{ data, horaInicio, horaFim, justificativa }`                                                   |
-| POST   | `/sessoes/:id/cancelamento` | Coord.                       | `{ justificativa }`                                                                              |
-| PUT    | `/sessoes/:id/professores`  | Coord.                       | `{ professorIds }`, para escalar um substituto                                                   |
-| DELETE | `/sessoes/:id`              | Coord.                       | Apaga sessão sem presenças                                                                       |
+| Método | Rota                        | Quem                         | O que faz                                                                                                                                 |
+| ------ | --------------------------- | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| GET    | `/horarios`                 | todos                        | Lista (filtros `turmaId`, `oficinaId`, `professorId`, `diaSemana` e `ativo`)                                                              |
+| GET    | `/horarios/:id`             | todos                        | Detalhe                                                                                                                                   |
+| POST   | `/horarios`                 | Coord.                       | `{ oficinaId, turmaId, diaSemana, horaInicio, horaFim, vigenteDe?, vigenteAte?, professorIds? }`                                          |
+| POST   | `/horarios/agendamento`     | Coord.                       | `{ oficinaId, turmaId, diasSemana, horaInicio, horaFim, vigenteDe, vigenteAte, professorIds? }`: um horário por dia e as aulas do período |
+| PUT    | `/horarios/:id`             | Coord.                       | Edita e devolve `sessoesRemovidas`                                                                                                        |
+| PUT    | `/horarios/:id/professores` | Coord.                       | `{ professorIds }`, que também atualiza as sessões futuras agendadas                                                                      |
+| DELETE | `/horarios/:id`             | Coord.                       | Desativa                                                                                                                                  |
+| GET    | `/dias-nao-letivos`         | todos                        | Lista (filtros `de`, `ate` e `turmaId`)                                                                                                   |
+| POST   | `/dias-nao-letivos`         | Coord.                       | `{ data, descricao, turmaId? }`                                                                                                           |
+| DELETE | `/dias-nao-letivos/:id`     | Coord.                       | Remove                                                                                                                                    |
+| GET    | `/sessoes`                  | todos                        | Calendário (filtros `de`, `ate`, `turmaId`, `oficinaId`, `professorId`, `status` e `remarcadas`)                                          |
+| GET    | `/sessoes/:id`              | professor escalado ou Coord. | Detalhe                                                                                                                                   |
+| POST   | `/sessoes`                  | Coord.                       | Sessão avulsa: `{ oficinaId, turmaId, data, horaInicio, horaFim, professorIds?, observacao? }`                                            |
+| POST   | `/sessoes/gerar`            | Coord.                       | `{ de, ate, turmaId?, oficinaId?, horarioIds? }`                                                                                          |
+| PUT    | `/sessoes/:id`              | Coord.                       | Edita observação, turma ou oficina                                                                                                        |
+| POST   | `/sessoes/:id/remarcacao`   | Coord.                       | `{ data, horaInicio, horaFim, justificativa }`                                                                                            |
+| POST   | `/sessoes/:id/cancelamento` | Coord.                       | `{ justificativa }`                                                                                                                       |
+| PUT    | `/sessoes/:id/professores`  | Coord.                       | `{ professorIds }`, para escalar um substituto                                                                                            |
+| DELETE | `/sessoes/:id`              | Coord.                       | Apaga sessão sem presenças                                                                                                                |

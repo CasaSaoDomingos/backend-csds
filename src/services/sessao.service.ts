@@ -20,7 +20,7 @@ import {
   validateOptionalText,
   validateRequiredId,
 } from "../lib/validators"
-import { alteracoesEntre, comAuditoria, registrarAuditoria } from "../lib/auditoria"
+import { alteracoesEntre, comAuditoria, dataBr, quantidade, registrarAuditoria } from "../lib/auditoria"
 
 const STATUS_SESSAO = Object.values(StatusSessao)
 const MAX_DIAS_GERACAO = 366
@@ -232,7 +232,7 @@ export class SessaoService {
         acao: "CRIAR",
         entidade: "sessao",
         entidadeId: criada.id,
-        descricao: `Sessão avulsa em ${toDateString(dia)}, ${horaInicio} às ${horaFim}.`,
+        descricao: `Aula avulsa em ${dataBr(dia)}, ${horaInicio} às ${horaFim}.`,
       }),
     )
 
@@ -376,7 +376,7 @@ export class SessaoService {
           await registrarAuditoria(tx, {
             acao: "GERAR",
             entidade: "sessao",
-            descricao: `${idsCriados.size} sessão(ões) gerada(s) de ${toDateString(de)} a ${toDateString(ate)}.`,
+            descricao: `${quantidade(idsCriados.size, "aula gerada", "aulas geradas")} de ${dataBr(de)} a ${dataBr(ate)}.`,
           })
         }
         return idsCriados.size
@@ -574,7 +574,7 @@ export class SessaoService {
         acao: "EDITAR",
         entidade: "sessao",
         entidadeId: id,
-        descricao: "Equipe de professores da sessão alterada.",
+        descricao: "Equipe de professores da aula alterada.",
         alteracoes: {
           professorIds: {
             de: sessao.professores.map((item) => item.professorId).join(","),
@@ -606,7 +606,7 @@ export class SessaoService {
         acao: "EXCLUIR",
         entidade: "sessao",
         entidadeId: id,
-        descricao: `Sessão de ${toDateString(sessao.data)}, ${sessao.horaInicio} às ${sessao.horaFim}.`,
+        descricao: `Aula de ${dataBr(sessao.data)}, ${sessao.horaInicio} às ${sessao.horaFim}.`,
       }),
     )
     return { message: "Sessão removida com sucesso." }

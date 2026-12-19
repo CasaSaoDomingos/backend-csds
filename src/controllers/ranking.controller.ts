@@ -25,6 +25,15 @@ export class RankingController {
     }
   }
 
+  public async situacaoFechamento(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      res.setHeader("Cache-Control", "no-store")
+      res.status(200).json(await fechamentoService.situacao(req.query))
+    } catch (error) {
+      next(error)
+    }
+  }
+
   public async listarFechamentos(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
       res.status(200).json(await fechamentoService.listar(req.query))

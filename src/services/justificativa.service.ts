@@ -6,7 +6,7 @@ import { assertPodeOperarSessao, isCoordenacao } from "../lib/access"
 import { parseDateQuery } from "../lib/datetime"
 import { buildPage, parsePagination } from "../lib/pagination"
 import { parseStringQuery, validateEnum, validateText } from "../lib/validators"
-import { comAuditoria } from "../lib/auditoria"
+import { comAuditoria, rotuloDaAula, selectRotuloDaAula } from "../lib/auditoria"
 
 const STATUS_JUSTIFICATIVA = Object.values(StatusJustificativa)
 const STATUS_AVALIACAO = ["APROVADA", "REJEITADA"] as const
@@ -96,7 +96,14 @@ export class JustificativaService {
   public async justificarFalta(actor: AuthUser, presencaId: string, data: JustificarFaltaData) {
     const presenca = await prisma.presenca.findUnique({
       where: { id: presencaId },
-      select: { id: true, status: true, sessaoId: true, justificativa: { select: { id: true, status: true } } },
+      select: {
+        id: true,
+        status: true,
+        sessaoId: true,
+        justificativa: { select: { id: true, status: true } },
+        crianca: { select: { nome: true } },
+        sessao: { select: selectRotuloDaAula },
+      },
     })
     if (!presenca) {
       throw new AppError("Presença não encontrada.", 404)
@@ -127,7 +134,9 @@ export class JustificativaService {
           acao: "EDITAR",
           entidade: "justificativa",
           entidadeId: justificativaId,
-          descricao: "Motivo da falta reenviado; a justificativa voltou para PENDENTE.",
+          descricao:
+            `Motivo da falta de ${presenca.crianca.nome} reenviado; ` +
+            "a justificativa voltou a aguardar a avaliação da coordenação.",
         }),
       )
     }
@@ -142,7 +151,7 @@ export class JustificativaService {
         acao: "CRIAR",
         entidade: "justificativa",
         entidadeId: justificativa.id,
-        descricao: `Falta justificada (presença ${presencaId}).`,
+        descricao: `Falta de ${presenca.crianca.nome} justificada (${rotuloDaAula(presenca.sessao)}).`,
       }),
     )
   }
