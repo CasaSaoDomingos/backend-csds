@@ -291,6 +291,20 @@ describe("contrato OpenAPI: todas as rotas", () => {
       body: { professorIds: [professor.usuario.id] },
       status: 200,
     })
+    const agendamento = await chamar("POST", "/horarios/agendamento", {
+      status: 201,
+      body: {
+        oficinaId: ids.oficina,
+        turmaId: ids.turma,
+        diasSemana: [3, 5],
+        horaInicio: "14:00",
+        horaFim: "15:00",
+        vigenteDe: "2031-03-03",
+        vigenteAte: "2031-03-09",
+        professorIds: [professor.usuario.id],
+      },
+    })
+    expect(agendamento.body.aulas.criadas).toBe(2)
 
     const dia = await chamar("POST", "/dias-nao-letivos", {
       body: { data: "2030-01-07", descricao: "Recesso" },

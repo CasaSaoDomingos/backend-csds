@@ -97,6 +97,7 @@ Legenda:
 | GET               | `/horarios`, `/horarios/:id`                             | todos                   |
 | POST, PUT, DELETE | `/horarios`, `/horarios/:id`                             | Coord.                  |
 | PUT               | `/horarios/:id/professores`                              | Coord.                  |
+| POST              | `/horarios/agendamento`                                  | Coord.                  |
 | GET               | `/dias-nao-letivos`                                      | todos                   |
 | POST, DELETE      | `/dias-nao-letivos`, `/dias-nao-letivos/:id`             | Coord.                  |
 | GET               | `/sessoes`                                               | todos (†)               |

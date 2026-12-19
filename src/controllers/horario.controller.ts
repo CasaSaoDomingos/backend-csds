@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from "express"
 import { HorarioService } from "../services/horario.service"
+import { getActor } from "../lib/request"
 
 const horarioService = new HorarioService()
 
@@ -24,6 +25,16 @@ export class HorarioController {
     try {
       const result = await horarioService.createHorario(req.body)
       res.status(201).json({ message: "Horário criado com sucesso.", horario: result })
+    } catch (error) {
+      next(error)
+    }
+  }
+
+  public async agendar(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const result = await horarioService.agendarAulas(getActor(req), req.body)
+      const total = result.aulas.criadas
+      res.status(201).json({ message: `${total} aula(s) agendada(s).`, ...result })
     } catch (error) {
       next(error)
     }
