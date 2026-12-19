@@ -1196,6 +1196,57 @@ paths:
         "403": { $ref: "#/components/responses/SemPermissao" }
         "404": { $ref: "#/components/responses/NaoEncontrado" }
         "409": { $ref: "#/components/responses/Conflito" }
+  /horarios/agendamento:
+    post:
+      tags: [Horários]
+      operationId: agendarAulas
+      summary: Agendar aulas em vários dias da semana
+      description: >-
+        Cria um horário recorrente para cada dia da semana escolhido, todos com o mesmo período, e já gera as
+        aulas desse período (pulando os dias não letivos). Os horários são criados juntos: se um professor tiver
+        conflito em um dos dias, nenhum é criado (409).
+      x-perfis: [COORDENADOR, ADMIN]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [oficinaId, turmaId, diasSemana, horaInicio, horaFim, vigenteDe, vigenteAte]
+              properties:
+                oficinaId: { type: string }
+                turmaId: { type: string }
+                diasSemana:
+                  type: array
+                  minItems: 1
+                  items: { type: integer, minimum: 0, maximum: 6 }
+                horaInicio: { $ref: "#/components/schemas/Hora" }
+                horaFim: { $ref: "#/components/schemas/Hora" }
+                vigenteDe: { type: string, format: date }
+                vigenteAte: { type: string, format: date, description: "No máximo 366 dias depois do início." }
+                professorIds: { type: array, items: { type: string } }
+      responses:
+        "201":
+          description: Horários criados e aulas geradas.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message, horarios, aulas]
+                properties:
+                  message: { type: string }
+                  horarios: { type: array, items: { $ref: "#/components/schemas/Horario" } }
+                  aulas:
+                    type: object
+                    required: [criadas, jaExistentes]
+                    properties:
+                      criadas: { type: integer }
+                      jaExistentes: { type: integer }
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+        "404": { $ref: "#/components/responses/NaoEncontrado" }
+        "409": { $ref: "#/components/responses/Conflito" }
   /horarios/{id}:
     parameters: [{ $ref: "#/components/parameters/Id" }]
     get:
@@ -1981,6 +2032,10 @@ paths:
       tags: [Nutrição]
       operationId: registrarMedicao
       summary: Registrar medição
+      description: >-
+        A resposta traz o IMC (peso / altura², com uma casa decimal). Se ele ficou menor que o da
+        medição anterior da criança (pela data), a API abre um alerta nutricional na mesma transação
+        e o devolve em `alerta`.
       x-perfis: [COORDENADOR, ADMIN]
       requestBody:
         required: true
@@ -2001,10 +2056,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [message, registro]
+                required: [message, registro, alerta]
                 properties:
                   message: { type: string }
                   registro: { $ref: "#/components/schemas/RegistroNutricional" }
+                  alerta:
+                    description: Alerta aberto automaticamente por queda do IMC, ou null.
+                    oneOf:
+                      - { $ref: "#/components/schemas/AlertaNutricional" }
+                      - { type: "null" }
         "400": { $ref: "#/components/responses/ErroValidacao" }
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "403": { $ref: "#/components/responses/SemPermissao" }
@@ -3040,7 +3100,8 @@ paths:
         devolve o ranking anual; com `mes`, o mensal. A média ignora presenças sem estrelas e
         aulas canceladas, e cada avaliação conta para a turma da sessão. Empates dividem a mesma
         posição, então a lista pode ter mais nomes que o limite. Coordenação e admin veem a lista
-        completa; o professor vê apenas o top 10 de cada turma.
+        completa; o professor vê apenas o top 10 de cada turma. Toda turma com chamada no período
+        aparece, mesmo com o ranking vazio.
       x-perfis: [PROFESSOR, COORDENADOR, ADMIN]
       parameters:
         - {
@@ -3098,6 +3159,18 @@ paths:
                               avaliacoes: { type: integer }
                               taxaPresenca:
                                 { type: [number, "null"], description: "% de presença no período. null sem chamadas." }
+                        abaixoDoMinimo:
+                          type: array
+                          description: >-
+                            Só para coordenação e admin. Crianças com chamada na turma que ainda não têm o mínimo de
+                            avaliações, em ordem alfabética, com a quantidade de avaliações (sem a média).
+                          items:
+                            type: object
+                            required: [criancaId, nome, avaliacoes]
+                            properties:
+                              criancaId: { type: string }
+                              nome: { type: string }
+                              avaliacoes: { type: integer }
         "400": { $ref: "#/components/responses/ErroValidacao" }
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "403": { $ref: "#/components/responses/SemPermissao" }

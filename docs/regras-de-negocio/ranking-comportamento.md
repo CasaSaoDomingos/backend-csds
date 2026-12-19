@@ -58,6 +58,11 @@ sejam corrigidas.
 - A criança precisa do mínimo de avaliações no período: `RANKING_MIN_AVALIACOES_MES` (padrão 4)
   e `RANKING_MIN_AVALIACOES_ANO` (padrão 20). Assim, uma única aula com 5 estrelas não leva
   ninguém ao topo.
+- Toda turma com chamada no período aparece na resposta, mesmo que ninguém tenha atingido o
+  mínimo (o `ranking` vem vazio).
+- Para a coordenação, cada turma traz também `abaixoDoMinimo`: quem teve chamada na turma mas
+  ainda não tem avaliações suficientes, em ordem alfabética e só com a quantidade de avaliações.
+  Serve para explicar por que uma criança ainda não aparece.
 
 ## Desempate
 
@@ -69,6 +74,7 @@ sejam corrigidas.
 
 ## Privacidade
 
-- Só existe a lista dos melhores: a API não expõe os piores colocados nem ordenação crescente.
+- Só existe a lista dos melhores: a API não expõe os piores colocados nem ordenação crescente. A lista
+  `abaixoDoMinimo` não traz média nem posição, só o número de avaliações.
 - Coordenação e ADMIN veem a lista completa (até o `limite` pedido). O **professor** vê apenas o
   **top 10** de cada turma.

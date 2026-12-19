@@ -21,10 +21,20 @@ export interface ItemRanking {
   taxaPresenca: number | null
 }
 
+// Quem teve aula na turma mas ainda não tem avaliações suficientes. Só a contagem, nunca a média:
+// a API não expõe quem está abaixo no ranking.
+export interface AbaixoDoMinimo {
+  criancaId: string
+  nome: string
+  avaliacoes: number
+}
+
 export interface TurmaRanking {
   turmaId: string
   turma: string
   ranking: ItemRanking[]
+  // Só para a coordenação.
+  abaixoDoMinimo?: AbaixoDoMinimo[]
 }
 
 export interface RankingComportamento {
@@ -75,7 +85,9 @@ export class RankingService {
     const limiteSolicitado = parseIntQuery(query.limite, "limite", 1, LIMITE_MAXIMO) ?? LIMITE_PADRAO
     const limite = isCoordenacao(actor.role) ? limiteSolicitado : Math.min(limiteSolicitado, LIMITE_PROFESSOR)
 
-    return this.calcular({ ano, mes, turmaId, limite })
+    const resultado = await this.calcular({ ano, mes, turmaId, limite })
+    if (isCoordenacao(actor.role)) return resultado
+    return { ...resultado, turmas: resultado.turmas.map(({ abaixoDoMinimo: _ocultos, ...turma }) => turma) }
   }
 
   // Cálculo puro do ranking por turma, reutilizado pelo fechamento. Sem `mes` => anual.
@@ -135,16 +147,17 @@ export class RankingService {
       }
     }
 
-    // Agrupa por turma, mantendo só quem atingiu o mínimo de avaliações.
-    const porTurma = new Map<string, { turmaId: string; turma: string; itens: Acumulado[] }>()
+    // Agrupa por turma. Toda turma com chamada no período aparece, mesmo que ninguém tenha
+    // atingido o mínimo ainda: assim a tela mostra quem falta, em vez de "nenhuma turma".
+    const porTurma = new Map<string, { turmaId: string; turma: string; itens: Acumulado[]; abaixo: Acumulado[] }>()
     for (const acc of acumulados.values()) {
-      if (acc.avaliacoes < minimoAvaliacoes) continue
       let turma = porTurma.get(acc.turmaId)
       if (!turma) {
-        turma = { turmaId: acc.turmaId, turma: acc.turma, itens: [] }
+        turma = { turmaId: acc.turmaId, turma: acc.turma, itens: [], abaixo: [] }
         porTurma.set(acc.turmaId, turma)
       }
-      turma.itens.push(acc)
+      if (acc.avaliacoes < minimoAvaliacoes) turma.abaixo.push(acc)
+      else turma.itens.push(acc)
     }
 
     const turmas: TurmaRanking[] = []
@@ -179,7 +192,12 @@ export class RankingService {
         anterior = item
       })
 
-      turmas.push({ turmaId: grupo.turmaId, turma: grupo.turma, ranking })
+      // Ordem alfabética: a lista diz só quem ainda não entrou, sem sugerir colocação.
+      const abaixoDoMinimo = grupo.abaixo
+        .map((a) => ({ criancaId: a.criancaId, nome: a.nome, avaliacoes: a.avaliacoes }))
+        .sort((a, b) => a.nome.localeCompare(b.nome, "pt-BR"))
+
+      turmas.push({ turmaId: grupo.turmaId, turma: grupo.turma, ranking, abaixoDoMinimo })
     }
 
     // Saída estável: turmas em ordem alfabética (não decide ranking, só a apresentação).
