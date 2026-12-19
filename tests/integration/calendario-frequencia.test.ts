@@ -73,6 +73,86 @@ describe("geração de sessões", () => {
   })
 })
 
+describe("agendamento de aulas", () => {
+  const agendar = (auth: string, corpo: Record<string, unknown>) =>
+    request(app).post("/horarios/agendamento").set("Authorization", auth).send(corpo)
+
+  it("cria um horário por dia da semana e gera as aulas só do período", async () => {
+    const coordenador = await criarUsuario("COORDENADOR")
+    const professor = await criarUsuario("PROFESSOR")
+    const [turma, oficina] = await Promise.all([criarTurma("Manhã"), criarOficina("Judô")])
+    await prisma.diaNaoLetivo.create({ data: { data: dataUtc("2026-03-04"), descricao: "Recesso" } })
+
+    // Segundas e quartas de 02/03 a 15/03/2026: dias 2, 4, 9 e 11; o dia 4 é não letivo.
+    const res = await agendar(coordenador.auth, {
+      oficinaId: oficina.id,
+      turmaId: turma.id,
+      diasSemana: [3, 1, 1],
+      horaInicio: "08:00",
+      horaFim: "09:00",
+      vigenteDe: "2026-03-02",
+      vigenteAte: "2026-03-15",
+      professorIds: [professor.usuario.id],
+    })
+
+    expect(res.status).toBe(201)
+    expect(res.body.horarios.map((h: { diaSemana: number }) => h.diaSemana)).toEqual([1, 3])
+    expect(res.body.horarios.every((h: { vigenteAte: string }) => h.vigenteAte.startsWith("2026-03-15"))).toBe(true)
+    expect(res.body.aulas).toEqual({ criadas: 3, jaExistentes: 0 })
+    const sessoes = await prisma.sessaoOficina.findMany({ include: { professores: true }, orderBy: { data: "asc" } })
+    expect(sessoes.map((s) => s.data.toISOString().slice(0, 10))).toEqual(["2026-03-02", "2026-03-09", "2026-03-11"])
+    expect(sessoes.every((s) => s.professores[0]?.professorId === professor.usuario.id)).toBe(true)
+  })
+
+  it("não cria nada quando o professor tem conflito em um dos dias", async () => {
+    const coordenador = await criarUsuario("COORDENADOR")
+    const professor = await criarUsuario("PROFESSOR")
+    const [turma, oficina] = await Promise.all([criarTurma("Tarde"), criarOficina("Artes")])
+    const base = {
+      oficinaId: oficina.id,
+      turmaId: turma.id,
+      horaInicio: "14:00",
+      horaFim: "15:00",
+      vigenteDe: "2026-03-02",
+      vigenteAte: "2026-03-31",
+      professorIds: [professor.usuario.id],
+    }
+    expect((await agendar(coordenador.auth, { ...base, diasSemana: [3] })).status).toBe(201)
+
+    const conflito = await agendar(coordenador.auth, { ...base, diasSemana: [1, 3] })
+
+    expect(conflito.status).toBe(409)
+    expect(await prisma.horarioRecorrente.count()).toBe(1)
+  })
+
+  it("recusa período sem o dia escolhido, sem data final ou sem dias", async () => {
+    const coordenador = await criarUsuario("COORDENADOR")
+    const [turma, oficina] = await Promise.all([criarTurma("Manhã"), criarOficina("Música")])
+    const base = { oficinaId: oficina.id, turmaId: turma.id, horaInicio: "08:00", horaFim: "09:00" }
+
+    // 02/03/2026 é segunda; até quarta não há sábado.
+    const semSabado = await agendar(coordenador.auth, {
+      ...base,
+      diasSemana: [6],
+      vigenteDe: "2026-03-02",
+      vigenteAte: "2026-03-04",
+    })
+    const semFim = await agendar(coordenador.auth, { ...base, diasSemana: [1], vigenteDe: "2026-03-02" })
+    const semDias = await agendar(coordenador.auth, {
+      ...base,
+      diasSemana: [],
+      vigenteDe: "2026-03-02",
+      vigenteAte: "2026-03-31",
+    })
+
+    expect(semSabado.status).toBe(400)
+    expect(semSabado.body.message).toMatch(/sábado/)
+    expect(semFim.status).toBe(400)
+    expect(semDias.status).toBe(400)
+    expect(await prisma.horarioRecorrente.count()).toBe(0)
+  })
+})
+
 describe("chamada e taxa de presença", () => {
   const prepararAula = async () => {
     const coordenador = await criarUsuario("COORDENADOR")

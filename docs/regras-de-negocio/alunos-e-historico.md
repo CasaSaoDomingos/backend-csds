@@ -87,3 +87,7 @@ Os níveis são **baixa** (0 a 1 ponto), **média** (2 a 3) e **alta** (4 a 5). 
 | GET         | `/dominios`                                              | todos  | Sexos, cores/raça, escolaridades, tipos de moradia, restrições, séries e bairros |
 | POST, PUT   | `/dominios/escolaridades`, `/dominios/escolaridades/:id` | Coord. | Cria ou edita, incluindo a marcação `baixa`                                      |
 | POST, PUT   | `/dominios/tipos-moradia`, `/dominios/tipos-moradia/:id` | Coord. | Cria ou edita, incluindo a marcação `precaria`                                   |
+
+Nas escolaridades e nos tipos de moradia, o nome não se repete na mesma lista, sem diferenciar
+maiúsculas ("Alugada" e "alugada" contam como iguais): criar ou renomear para um nome que já
+existe responde `409`.

@@ -46,7 +46,7 @@ export class HistoricoService {
   }
 
   public async criar(actor: AuthUser, criancaId: string, data: CreateHistoricoData) {
-    await this.assertCrianca(criancaId)
+    const nomeAluno = await this.assertCrianca(criancaId)
 
     const tipo = normalizeSpaces(validateText(data?.tipo, "O tipo de registro", 2, 80))
     const descricao = validateText(data?.descricao, "A descrição", 3, 2000)
@@ -67,14 +67,16 @@ export class HistoricoService {
         acao: "CRIAR",
         entidade: "historico",
         entidadeId: item.id,
-        descricao: `Registro "${tipo}" no histórico da criança ${criancaId}.`,
+        descricao: `Registro "${tipo}" no histórico de ${nomeAluno}.`,
       }),
     )
   }
 
-  private async assertCrianca(id: string): Promise<void> {
-    if (!(await prisma.crianca.findUnique({ where: { id }, select: { id: true } }))) {
+  private async assertCrianca(id: string): Promise<string> {
+    const crianca = await prisma.crianca.findUnique({ where: { id }, select: { nome: true } })
+    if (!crianca) {
       throw new AppError("Aluno não encontrado.", 404)
     }
+    return crianca.nome
   }
 }

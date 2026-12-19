@@ -31,5 +31,6 @@ O [`.env.example`](../.env.example) lista todas as variáveis, e a [configuraç�
 - **Migrações:** em produção, use apenas `npm run db:deploy`. O `db:migrate` é exclusivo do desenvolvimento e pode recriar o banco.
 - **Backups:** faça backup do banco antes de aplicar migrações.
 - **Dados de demonstração:** nunca rode seeds de demonstração em produção ([backend-csds#14](https://github.com/CasaSaoDomingos/backend-csds/issues/14)).
+- **Começar do zero:** se o banco de produção recebeu dados de teste antes da entrega, o `npm run db:limpar -- --confirmar` do [database-csds](https://github.com/CasaSaoDomingos/database-csds) apaga todos os dados e deixa só os domínios e o ADMIN do `.env`. Faça backup antes: não tem volta.
 - **Versão publicada:** publique apenas a partir de `main`, depois da promoção de `dev`.
 - **Tokens após mudanças de JWT:** mudar o issuer ou a audience do JWT invalida os tokens emitidos, e os usuários precisam entrar novamente.

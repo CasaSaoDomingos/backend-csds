@@ -104,6 +104,34 @@ describe("GET /oficinas/:id (detalhe)", () => {
   })
 })
 
+describe("Reativar oficina", () => {
+  it("a matrícula só volta a ativa depois que a oficina é reativada", async () => {
+    const coord = await criarUsuario("COORDENADOR")
+    const oficina = await criarOficina("Judô")
+    const crianca = await criarCrianca()
+    const matricula = await matricular(crianca.id, oficina.id)
+    await prisma.matriculaOficina.update({ where: { id: matricula.id }, data: { status: "PAUSADA" } })
+
+    const desativar = await request(app).delete(`/oficinas/${oficina.id}`).set("Authorization", coord.auth)
+    expect(desativar.status).toBe(200)
+
+    const reativarMatricula = () =>
+      request(app).put(`/matriculas/${matricula.id}`).set("Authorization", coord.auth).send({ status: "ATIVA" })
+    const recusada = await reativarMatricula()
+    expect(recusada.status).toBe(400)
+    expect(recusada.body.message).toContain("Reative a oficina")
+
+    const reativar = await request(app)
+      .put(`/oficinas/${oficina.id}`)
+      .set("Authorization", coord.auth)
+      .send({ ativa: true })
+    expect(reativar.status).toBe(200)
+    expect(reativar.body.oficina.ativa).toBe(true)
+
+    expect((await reativarMatricula()).status).toBe(200)
+  })
+})
+
 describe("Usuario.telefone", () => {
   const novoUsuario = (telefone: unknown) => ({
     nome: "Joana Lima",

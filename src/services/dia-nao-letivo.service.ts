@@ -1,10 +1,10 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "../lib/prisma"
 import { AppError } from "../middlewares/error.middleware"
-import { parseDateQuery, toDateString, todayDateOnly } from "../lib/datetime"
+import { parseDateQuery, todayDateOnly } from "../lib/datetime"
 import { parseStringQuery, validateDateOnly, validateRequiredId, validateText } from "../lib/validators"
 import { removerSessoesFuturas } from "./sessao.service"
-import { comAuditoria, registrarAuditoria } from "../lib/auditoria"
+import { comAuditoria, dataBr, quantidade, registrarAuditoria } from "../lib/auditoria"
 
 export interface CreateDiaNaoLetivoData {
   data: string
@@ -79,7 +79,9 @@ export class DiaNaoLetivoService {
         acao: "CRIAR",
         entidade: "dia_nao_letivo",
         entidadeId: criado.id,
-        descricao: `${descricao} (${toDateString(dia)}). Sessões removidas: ${removidas}.`,
+        descricao:
+          `${descricao} (${dataBr(dia)}). ` +
+          (removidas > 0 ? `${quantidade(removidas, "aula removida", "aulas removidas")}.` : "Nenhuma aula removida."),
       })
       return { diaNaoLetivo: criado, sessoesRemovidas: removidas }
     })
@@ -100,7 +102,7 @@ export class DiaNaoLetivoService {
         acao: "EXCLUIR",
         entidade: "dia_nao_letivo",
         entidadeId: id,
-        descricao: `${existe.descricao} (${toDateString(existe.data)}).`,
+        descricao: `${existe.descricao} (${dataBr(existe.data)}).`,
       }),
     )
     return { message: "Dia não letivo removido. Gere as sessões novamente se precisar recriar as aulas desse dia." }

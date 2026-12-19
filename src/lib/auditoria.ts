@@ -1,6 +1,7 @@
 import { Prisma } from "@prisma/client"
 import { prisma } from "./prisma"
 import { usuarioAutenticadoId } from "./contexto"
+import { toDateString } from "./datetime"
 
 // Auditoria das ações do sistema. Regras:
 // - grava na MESMA transação da operação: se uma falhar, nenhuma das duas fica;
@@ -168,3 +169,58 @@ export const comAuditoria = <T>(
     }
     return resultado
   }, opcoes)
+
+// Textos das descrições. Quem lê a auditoria não programa: nada de códigos, datas no formato
+// do banco ou valores em maiúsculas. O nome entra no texto como era na hora da ação.
+export const dataBr = (data: Date): string => toDateString(data).split("-").reverse().join("/")
+
+export const DIAS_SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"]
+
+export const PARENTESCO_LEGIVEL: Record<string, string> = {
+  MAE: "mãe",
+  PAI: "pai",
+  AVO: "avô",
+  AVOZINHA: "avó",
+  TIO: "tio",
+  TIA: "tia",
+  RESPONSAVEL_LEGAL: "responsável legal",
+  OUTRO: "outro parentesco",
+}
+
+export const PERFIL_LEGIVEL: Record<string, string> = {
+  ADMIN: "administração",
+  COORDENADOR: "coordenação",
+  PROFESSOR: "professor",
+}
+
+export const SITUACAO_META_LEGIVEL: Record<string, string> = {
+  EM_ANDAMENTO: "em andamento",
+  ATINGIDA: "atingida",
+  NAO_ATINGIDA: "não atingida",
+  CANCELADA: "cancelada",
+}
+
+// "1 aula removida" / "3 aulas removidas".
+export const quantidade = (total: number, singular: string, plural: string): string =>
+  `${total} ${total === 1 ? singular : plural}`
+
+export const nomeDaCrianca = async (id: string): Promise<string> =>
+  (await prisma.crianca.findUnique({ where: { id }, select: { nome: true } }))?.nome ?? "aluno removido"
+
+export const nomeDoResponsavel = async (id: string): Promise<string> =>
+  (await prisma.responsavel.findUnique({ where: { id }, select: { nome: true } }))?.nome ?? "responsável removido"
+
+// "Futsal · Manhã B · 18/12/2026 às 09:45"
+export const rotuloDaAula = (aula: {
+  data: Date
+  horaInicio: string
+  oficina: { nome: string }
+  turma: { nome: string }
+}): string => `${aula.oficina.nome} · ${aula.turma.nome} · ${dataBr(aula.data)} às ${aula.horaInicio}`
+
+export const selectRotuloDaAula = {
+  data: true,
+  horaInicio: true,
+  oficina: { select: { nome: true } },
+  turma: { select: { nome: true } },
+} as const

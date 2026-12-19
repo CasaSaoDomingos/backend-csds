@@ -9,7 +9,9 @@ Acompanhamento de peso e altura das crianças, por exemplo na volta das férias.
   - a data padrão é hoje e não pode ser no futuro;
   - o IMC é calculado pela API em cada medição devolvida.
 - **Correção de medição:** uma medição registrada errada é corrigida excluindo e registrando de novo.
-- **Alertas:** descrição de 3 a 1000 caracteres. Ao resolver um alerta, a API grava quem resolveu e quando.
+- **Alertas:** um aviso de que a criança precisa de atenção da nutrição. Fica aberto até alguém marcar como resolvido; a API grava quem resolveu e quando.
+  - **automático:** ao registrar uma medição, a API calcula o IMC e compara com o da medição anterior da criança (a mais recente com data igual ou anterior). Se o IMC **caiu**, abre um alerta na mesma transação. A comparação usa o IMC com uma casa decimal, o mesmo que aparece na tela: queda que não muda esse número não abre alerta. A descrição traz os dois IMCs com as datas, a queda em %, e o peso e a altura das duas medições, porque o IMC também cai quando a criança cresce sem ganhar peso. A resposta do `POST /nutricao/registros` devolve o alerta em `alerta` (ou `null`);
+  - **manual:** a coordenação abre pelo `POST /nutricao/alertas`, com descrição de 3 a 1000 caracteres, para qualquer outra preocupação.
 - **Plano alimentar:**
   - orientações de 10 a 5000 caracteres, restrições opcionais (até 2000) e vigência com início (padrão hoje) e fim opcional, que não pode ser antes do início;
   - **um plano ativo por criança**, garantido também por índice no banco. Criar um plano novo encerra o anterior na mesma transação, e o anterior fica no histórico;
