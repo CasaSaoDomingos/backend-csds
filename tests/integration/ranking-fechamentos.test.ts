@@ -116,6 +116,50 @@ describe("fechamentos do ranking de comportamento", () => {
     expect(anual.body).toMatchObject({ tipo: "anual", mes: null })
   })
 
+  it("a situação diz antes se o período pode ser fechado e por quê", async () => {
+    const prof = await criarUsuario("PROFESSOR")
+    const coord = await criarUsuario("COORDENADOR")
+    const situacao = (auth: string, query: string) =>
+      request(app).get(`${BASE}/situacao?${query}`).set("Authorization", auth)
+
+    expect((await situacao(prof.auth, "ano=2026&mes=3")).status).toBe(403)
+    expect((await situacao(coord.auth, "mes=3")).status).toBe(400)
+
+    // Dezembro de 2026 ainda não terminou.
+    const andamento = await situacao(coord.auth, "ano=2026&mes=12")
+    expect(andamento.status).toBe(200)
+    expect(andamento.body).toMatchObject({ tipo: "mensal", ano: 2026, mes: 12, podeFechar: false })
+    expect(andamento.body.motivo).toMatch(/ainda não terminou/)
+
+    await cenarioMarco()
+    const livre = await situacao(coord.auth, "ano=2026&mes=3")
+    expect(livre.body).toEqual({ tipo: "mensal", ano: 2026, mes: 3, podeFechar: true, motivo: null })
+
+    // A resposta bate com o POST: depois de fechar, a situação passa a recusar.
+    expect((await fechar(coord.auth, { ano: 2026, mes: 3 })).status).toBe(201)
+    const fechado = await situacao(coord.auth, "ano=2026&mes=3")
+    expect(fechado.body).toMatchObject({ podeFechar: false, motivo: "Este período já está fechado." })
+
+    // Anual de 2025 sem aulas avaliadas: pode fechar. O de 2026 ainda não terminou.
+    expect((await situacao(coord.auth, "ano=2025")).body).toMatchObject({ tipo: "anual", mes: null, podeFechar: true })
+    expect((await situacao(coord.auth, "ano=2026")).body.podeFechar).toBe(false)
+  })
+
+  it("a situação do anual lista os meses que faltam fechar", async () => {
+    const coord = await criarUsuario("COORDENADOR")
+    const turma = await criarTurma("Manhã")
+    const oficina = await criarOficina("Judô")
+    const ana = await criarCrianca({ nome: "Ana", turmaId: turma.id })
+    const s = await criarSessao({ oficinaId: oficina.id, turmaId: turma.id, data: dataUtc("2025-05-06") })
+    await presenca(s.id, ana.id, 5)
+
+    const pendente = await request(app).get(`${BASE}/situacao?ano=2025`).set("Authorization", coord.auth)
+    expect(pendente.body).toMatchObject({
+      podeFechar: false,
+      motivo: "Feche antes os meses com aulas ainda abertos: 05.",
+    })
+  })
+
   it("bloqueia a correção de estrelas em período fechado e libera após reabrir", async () => {
     const admin = await criarUsuario("ADMIN")
     const coord = await criarUsuario("COORDENADOR")

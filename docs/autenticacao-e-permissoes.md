@@ -144,6 +144,7 @@ Legenda:
 | GET               | `/auditoria`                                             | ADMIN                   |
 | GET               | `/rankings/comportamento`                                | todos (†)               |
 | POST, GET         | `/rankings/comportamento/fechamentos`                    | Coord.                  |
+| GET               | `/rankings/comportamento/fechamentos/situacao`           | Coord.                  |
 | GET               | `/rankings/comportamento/fechamentos/:id`                | Coord.                  |
 | POST              | `/rankings/comportamento/fechamentos/:id/reabertura`     | ADMIN                   |
 | GET               | `/publico/institucional`                                 | público                 |

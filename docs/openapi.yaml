@@ -3246,6 +3246,46 @@ paths:
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "403": { $ref: "#/components/responses/SemPermissao" }
 
+  /rankings/comportamento/fechamentos/situacao:
+    get:
+      tags: [Rankings]
+      operationId: situacaoFechamentoRanking
+      summary: Saber se um período pode ser fechado
+      description: >-
+        Aplica as mesmas regras do fechamento sem fechar nada: período já terminado, sem
+        fechamento ativo e, no anual, com todos os meses avaliados já fechados. A tela usa a
+        resposta para explicar o motivo antes de oferecer o botão.
+      x-perfis: [COORDENADOR, ADMIN]
+      parameters:
+        - name: ano
+          in: query
+          required: true
+          schema: { type: integer, minimum: 2000, maximum: 2100 }
+        - name: mes
+          in: query
+          description: Ausente = fechamento anual.
+          schema: { type: integer, minimum: 1, maximum: 12 }
+      responses:
+        "200":
+          description: Situação do período.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [tipo, ano, mes, podeFechar, motivo]
+                properties:
+                  tipo: { type: string, enum: [mensal, anual] }
+                  ano: { type: integer }
+                  mes: { type: [integer, "null"] }
+                  podeFechar: { type: boolean }
+                  motivo:
+                    type: [string, "null"]
+                    description: Por que não pode fechar (a mesma mensagem que o fechamento daria). Null quando pode.
+        "400": { $ref: "#/components/responses/ErroValidacao" }
+        "401": { $ref: "#/components/responses/NaoAutenticado" }
+        "403": { $ref: "#/components/responses/SemPermissao" }
+
   /rankings/comportamento/fechamentos/{id}:
     parameters:
       - $ref: "#/components/parameters/Id"

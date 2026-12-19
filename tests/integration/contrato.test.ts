@@ -513,6 +513,12 @@ describe("contrato OpenAPI: todas as rotas", () => {
   })
 
   it("fechamentos do ranking", async () => {
+    await chamar("GET", "/rankings/comportamento/fechamentos/situacao", {
+      auth: coordenador,
+      query: "ano=2026&mes=3",
+      status: 200,
+    })
+    await chamar("GET", "/rankings/comportamento/fechamentos/situacao", { auth: coordenador, status: 400 })
     // Março de 2026 já terminou (hoje é dezembro de 2026): dá para fechar.
     const fechado = await chamar("POST", "/rankings/comportamento/fechamentos", {
       auth: coordenador,

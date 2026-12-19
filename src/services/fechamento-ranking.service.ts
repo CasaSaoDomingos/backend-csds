@@ -38,32 +38,11 @@ const itemSelect = {
 export class FechamentoRankingService {
   // POST /rankings/comportamento/fechamentos — tira a fotografia oficial do período.
   public async fechar(actor: AuthUser, body: unknown) {
-    const dados = (body ?? {}) as Record<string, unknown>
-    const ano = parseIntQuery(dados.ano, "ano", 2000, 2100)
-    if (ano === undefined) throw new AppError("Informe o 'ano' do fechamento.", 400)
-    const mes = parseIntQuery(dados.mes, "mes", 1, 12) ?? null
+    const { ano, mes } = this.lerPeriodo(body)
     const tipo = mes ? TipoFechamentoRanking.MENSAL : TipoFechamentoRanking.ANUAL
 
-    // Só fecha período já terminado (fim no fuso America/Fortaleza).
-    const hoje = todayDateOnly()
-    const fim = mes ? new Date(Date.UTC(ano, mes, 0)) : new Date(Date.UTC(ano, 11, 31))
-    if (fim.getTime() >= hoje.getTime()) {
-      throw new AppError("O período ainda não terminou; o fechamento só é possível depois do fim.", 400)
-    }
-
-    const ativo = await prisma.fechamentoRanking.findFirst({
-      where: { tipo, ano, mes, reabertoEm: null },
-      select: { id: true },
-    })
-    if (ativo) throw new AppError("Este período já está fechado.", 409)
-
-    // O anual exige que todos os meses com aulas já estejam fechados.
-    if (!mes) {
-      const pendentes = await this.mesesPendentes(ano)
-      if (pendentes.length > 0) {
-        throw new AppError(`Feche antes os meses com aulas ainda abertos: ${pendentes.join(", ")}.`, 409)
-      }
-    }
+    const impedimento = await this.impedimento(ano, mes)
+    if (impedimento) throw new AppError(impedimento.mensagem, impedimento.status)
 
     const minimoAvaliacoes = mes ? env.rankingMinAvaliacoesMes : env.rankingMinAvaliacoesAno
     const calculo = await ranking.calcular({ ano, mes, limite: LIMITE_FECHAMENTO })
@@ -223,6 +202,55 @@ export class FechamentoRankingService {
       motivoReabertura: fechamento.motivoReabertura,
       turmas: [...turmas.values()],
     }
+  }
+
+  // GET /rankings/comportamento/fechamentos/situacao — a tela pergunta antes de oferecer o fechamento,
+  // para mostrar o motivo em vez de mandar um pedido que a API vai recusar.
+  public async situacao(query: Record<string, unknown>) {
+    const { ano, mes } = this.lerPeriodo(query)
+    const impedimento = await this.impedimento(ano, mes)
+    return {
+      tipo: mes ? ("mensal" as const) : ("anual" as const),
+      ano,
+      mes,
+      podeFechar: impedimento === null,
+      motivo: impedimento?.mensagem ?? null,
+    }
+  }
+
+  private lerPeriodo(origem: unknown): { ano: number; mes: number | null } {
+    const dados = (origem ?? {}) as Record<string, unknown>
+    const ano = parseIntQuery(dados.ano, "ano", 2000, 2100)
+    if (ano === undefined) throw new AppError("Informe o 'ano' do fechamento.", 400)
+    const mes = parseIntQuery(dados.mes, "mes", 1, 12) ?? null
+    return { ano, mes }
+  }
+
+  // Por que o período não pode ser fechado agora (null = pode). As mesmas regras valem para o
+  // POST e para a consulta de situação.
+  private async impedimento(ano: number, mes: number | null): Promise<{ mensagem: string; status: number } | null> {
+    // Só fecha período já terminado (fim no fuso America/Fortaleza).
+    const hoje = todayDateOnly()
+    const fim = mes ? new Date(Date.UTC(ano, mes, 0)) : new Date(Date.UTC(ano, 11, 31))
+    if (fim.getTime() >= hoje.getTime()) {
+      return { mensagem: "O período ainda não terminou; o fechamento só é possível depois do fim.", status: 400 }
+    }
+
+    const tipo = mes ? TipoFechamentoRanking.MENSAL : TipoFechamentoRanking.ANUAL
+    const ativo = await prisma.fechamentoRanking.findFirst({
+      where: { tipo, ano, mes, reabertoEm: null },
+      select: { id: true },
+    })
+    if (ativo) return { mensagem: "Este período já está fechado.", status: 409 }
+
+    // O anual exige que todos os meses com aulas já estejam fechados.
+    if (!mes) {
+      const pendentes = await this.mesesPendentes(ano)
+      if (pendentes.length > 0) {
+        return { mensagem: `Feche antes os meses com aulas ainda abertos: ${pendentes.join(", ")}.`, status: 409 }
+      }
+    }
+    return null
   }
 
   // Meses do ano com aulas avaliadas que ainda não têm fechamento mensal ativo ("03", "04"...).

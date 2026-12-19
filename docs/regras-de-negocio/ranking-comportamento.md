@@ -20,6 +20,8 @@ de idades muito diferentes não concorram entre si.
   - Campo `parcial`: `true` enquanto o período ainda não terminou — o resultado pode mudar.
 - **`POST` `/rankings/comportamento/fechamentos`** — fecha um período (coordenação e ADMIN).
 - **`GET` `/rankings/comportamento/fechamentos`** — lista os fechamentos (coordenação e ADMIN).
+- **`GET` `/rankings/comportamento/fechamentos/situacao`** — diz se um período pode ser fechado
+  e, se não puder, o motivo (coordenação e ADMIN).
 - **`GET` `/rankings/comportamento/fechamentos/:id`** — detalha um fechamento (coordenação e ADMIN).
 - **`POST` `/rankings/comportamento/fechamentos/:id/reabertura`** — reabre um fechamento (**só ADMIN**).
 
@@ -36,6 +38,9 @@ sejam corrigidas.
 - Há no máximo **um fechamento ativo por período**: fechar de novo o mesmo período retorna `409`.
 - O fechamento **anual** exige que todos os meses do ano **com aulas avaliadas** já estejam
   fechados; senão a API responde `409` listando os meses pendentes.
+- `GET /rankings/comportamento/fechamentos/situacao?ano=&mes=` aplica essas mesmas regras sem
+  fechar nada e devolve `podeFechar` e o `motivo`. A tela consulta antes de abrir a confirmação,
+  para explicar por que um período não pode ser fechado em vez de receber um erro.
 - O mínimo de avaliações gravado é o do período (`RANKING_MIN_AVALIACOES_MES` ou `..._ANO`).
 
 ## Reabertura e correção de estrelas
