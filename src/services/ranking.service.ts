@@ -5,12 +5,15 @@ import { todayDateOnly } from "../lib/datetime"
 import { taxaPresenca } from "../lib/frequencia"
 import { parseIntQuery, parseStringQuery } from "../lib/validators"
 import { isCoordenacao } from "../lib/access"
+import { AppError } from "../middlewares/error.middleware"
 import { AuthUser } from "../middlewares/auth.middleware"
 
 const LIMITE_PADRAO = 10
 const LIMITE_MAXIMO = 50
 // Privacidade: o professor enxerga apenas o top 10 de cada turma.
 const LIMITE_PROFESSOR = 10
+// No ranking de um dia, a criança costuma ter uma aula por oficina: uma avaliação já basta.
+const MINIMO_AVALIACOES_DIA = 1
 
 export interface ItemRanking {
   posicao: number
@@ -38,9 +41,10 @@ export interface TurmaRanking {
 }
 
 export interface RankingComportamento {
-  tipo: "mensal" | "anual"
+  tipo: "diario" | "mensal" | "anual"
   ano: number
   mes: number | null
+  dia: number | null
   parcial: boolean
   limite: number
   minimoAvaliacoes: number
@@ -50,6 +54,8 @@ export interface RankingComportamento {
 export interface RankingParams {
   ano: number
   mes: number | null
+  // Com `mes` e `dia`, o ranking é de um dia só (acompanhamento; não existe fechamento diário).
+  dia?: number | null
   turmaId?: string
   limite: number
 }
@@ -80,22 +86,35 @@ export class RankingService {
     const hoje = todayDateOnly()
     const ano = parseIntQuery(query.ano, "ano", 2000, 2100) ?? hoje.getUTCFullYear()
     const mes = parseIntQuery(query.mes, "mes", 1, 12) ?? null
+    const dia = parseIntQuery(query.dia, "dia", 1, 31) ?? null
+    if (dia !== null) {
+      if (mes === null) throw new AppError("Para o ranking de um dia, informe também o mês.", 400)
+      if (new Date(Date.UTC(ano, mes - 1, dia)).getUTCMonth() !== mes - 1) {
+        throw new AppError("Data inválida: o mês não tem esse dia.", 400)
+      }
+    }
     const turmaId = parseStringQuery(query.turmaId, "turmaId", 36)
 
     const limiteSolicitado = parseIntQuery(query.limite, "limite", 1, LIMITE_MAXIMO) ?? LIMITE_PADRAO
     const limite = isCoordenacao(actor.role) ? limiteSolicitado : Math.min(limiteSolicitado, LIMITE_PROFESSOR)
 
-    const resultado = await this.calcular({ ano, mes, turmaId, limite })
+    const resultado = await this.calcular({ ano, mes, dia, turmaId, limite })
     if (isCoordenacao(actor.role)) return resultado
     return { ...resultado, turmas: resultado.turmas.map(({ abaixoDoMinimo: _ocultos, ...turma }) => turma) }
   }
 
-  // Cálculo puro do ranking por turma, reutilizado pelo fechamento. Sem `mes` => anual.
-  public async calcular({ ano, mes, turmaId, limite }: RankingParams): Promise<RankingComportamento> {
+  // Cálculo puro do ranking por turma, reutilizado pelo fechamento. Sem `mes` => anual;
+  // com `mes` e `dia` => um dia só.
+  public async calcular({ ano, mes, dia = null, turmaId, limite }: RankingParams): Promise<RankingComportamento> {
     const hoje = todayDateOnly()
-    const inicio = new Date(Date.UTC(ano, (mes ?? 1) - 1, 1))
-    const fim = mes ? new Date(Date.UTC(ano, mes, 0)) : new Date(Date.UTC(ano, 11, 31))
-    const minimoAvaliacoes = mes ? env.rankingMinAvaliacoesMes : env.rankingMinAvaliacoesAno
+    const diario = mes !== null && dia !== null
+    const inicio = diario ? new Date(Date.UTC(ano, mes - 1, dia)) : new Date(Date.UTC(ano, (mes ?? 1) - 1, 1))
+    const fim = diario ? inicio : mes ? new Date(Date.UTC(ano, mes, 0)) : new Date(Date.UTC(ano, 11, 31))
+    const minimoAvaliacoes = diario
+      ? MINIMO_AVALIACOES_DIA
+      : mes
+        ? env.rankingMinAvaliacoesMes
+        : env.rankingMinAvaliacoesAno
     // Enquanto o período não terminou, o resultado ainda pode mudar.
     const parcial = fim.getTime() >= hoje.getTime()
 
@@ -204,9 +223,10 @@ export class RankingService {
     turmas.sort((a, b) => a.turma.localeCompare(b.turma, "pt-BR"))
 
     return {
-      tipo: mes ? "mensal" : "anual",
+      tipo: diario ? "diario" : mes ? "mensal" : "anual",
       ano,
       mes: mes ?? null,
+      dia: diario ? dia : null,
       parcial,
       limite,
       minimoAvaliacoes,

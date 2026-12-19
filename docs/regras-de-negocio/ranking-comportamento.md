@@ -13,7 +13,10 @@ de idades muito diferentes não concorram entre si.
 
 - **`GET` `/rankings/comportamento`** — ranking em tempo real, agrupado por turma.
   - Filtros (query): `ano` (padrão: ano atual), `mes` (1–12; ausente = ranking **anual**),
-    `turmaId` (uma turma) e `limite` (tamanho do top por turma, padrão 10).
+    `dia` (1–31, junto com `mes`: ranking **diário**), `turmaId` (uma turma) e `limite`
+    (tamanho do top por turma, padrão 10).
+  - `dia` sem `mes` ou uma data que não existe (ex.: 31 de abril) respondem `400`.
+  - Campo `tipo`: `diario`, `mensal` ou `anual`; `dia` vem preenchido só no diário.
   - Campo `parcial`: `true` enquanto o período ainda não terminou — o resultado pode mudar.
 - **`POST` `/rankings/comportamento/fechamentos`** — fecha um período (coordenação e ADMIN).
 - **`GET` `/rankings/comportamento/fechamentos`** — lista os fechamentos (coordenação e ADMIN).
@@ -28,6 +31,7 @@ colocado no momento do fechamento. Depois disso o resultado não muda, mesmo que
 sejam corrigidas.
 
 - Só se fecha um período **já terminado** (fim do mês ou do ano no fuso `America/Fortaleza`).
+- O ranking **diário** serve para acompanhar o dia a dia e **não tem fechamento**.
 - `ano` é obrigatório; `mes` ausente faz um fechamento **anual**, e presente (1–12), **mensal**.
 - Há no máximo **um fechamento ativo por período**: fechar de novo o mesmo período retorna `409`.
 - O fechamento **anual** exige que todos os meses do ano **com aulas avaliadas** já estejam
@@ -52,12 +56,13 @@ sejam corrigidas.
 - Cada avaliação conta para a **turma da sessão** em que foi dada. Em transferência, as médias
   das turmas não se somam: a criança aparece em cada turma em que atingir o mínimo de avaliações.
 - O ranking **anual** usa a média de todas as avaliações do ano (não a média das médias mensais).
+- O ranking **diário** usa só as avaliações daquele dia.
 
 ## Elegibilidade
 
 - A criança precisa do mínimo de avaliações no período: `RANKING_MIN_AVALIACOES_MES` (padrão 4)
   e `RANKING_MIN_AVALIACOES_ANO` (padrão 20). Assim, uma única aula com 5 estrelas não leva
-  ninguém ao topo.
+  ninguém ao topo. No ranking **diário** o mínimo é **1**: quem foi avaliado no dia aparece.
 - Toda turma com chamada no período aparece na resposta, mesmo que ninguém tenha atingido o
   mínimo (o `ranking` vem vazio).
 - Para a coordenação, cada turma traz também `abaixoDoMinimo`: quem teve chamada na turma mas

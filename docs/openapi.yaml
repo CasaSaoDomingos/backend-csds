@@ -3097,7 +3097,8 @@ paths:
       summary: Ranking de comportamento (parcial)
       description: >-
         Cálculo em tempo real das estrelas de comportamento, separado por turma. Sem `mes`,
-        devolve o ranking anual; com `mes`, o mensal. A média ignora presenças sem estrelas e
+        devolve o ranking anual; com `mes`, o mensal; com `mes` e `dia`, o de um dia só, com
+        mínimo de uma avaliação (só para acompanhar: não existe fechamento diário). A média ignora presenças sem estrelas e
         aulas canceladas, e cada avaliação conta para a turma da sessão. Empates dividem a mesma
         posição, então a lista pode ter mais nomes que o limite. Coordenação e admin veem a lista
         completa; o professor vê apenas o top 10 de cada turma. Toda turma com chamada no período
@@ -3116,6 +3117,12 @@ paths:
             schema: { type: integer, minimum: 1, maximum: 12 },
             description: "Mês (1–12). Ausente = ranking anual.",
           }
+        - {
+            name: dia,
+            in: query,
+            schema: { type: integer, minimum: 1, maximum: 31 },
+            description: "Dia do mês. Com `mes`, devolve o ranking só desse dia. Sem `mes`, ou num dia que o mês não tem, responde 400.",
+          }
         - { name: turmaId, in: query, schema: { type: string }, description: "Filtra uma única turma." }
         - {
             name: limite,
@@ -3130,11 +3137,12 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [tipo, ano, mes, parcial, limite, minimoAvaliacoes, turmas]
+                required: [tipo, ano, mes, dia, parcial, limite, minimoAvaliacoes, turmas]
                 properties:
-                  tipo: { type: string, enum: [mensal, anual] }
+                  tipo: { type: string, enum: [diario, mensal, anual] }
                   ano: { type: integer }
                   mes: { type: [integer, "null"], description: "null no ranking anual." }
+                  dia: { type: [integer, "null"], description: "Preenchido só no ranking diário." }
                   parcial: { type: boolean, description: "true enquanto o período não terminou." }
                   limite: { type: integer }
                   minimoAvaliacoes: { type: integer, description: "Mínimo de avaliações para entrar na lista." }

@@ -69,6 +69,8 @@ describe("ranking de comportamento (tempo real)", () => {
     expect((await getRanking(coord.auth, "?mes=13")).status).toBe(400)
     expect((await getRanking(coord.auth, "?ano=1800")).status).toBe(400)
     expect((await getRanking(coord.auth, "?limite=0")).status).toBe(400)
+    expect((await getRanking(coord.auth, "?ano=2026&dia=10")).status).toBe(400)
+    expect((await getRanking(coord.auth, "?ano=2026&mes=2&dia=30")).status).toBe(400)
   })
 
   it("separa por turma, aplica o mínimo de avaliações do mês e ordena por média", async () => {
@@ -151,6 +153,38 @@ describe("ranking de comportamento (tempo real)", () => {
     // Bia tem média maior, mas não atinge o mínimo anual, então sai da lista.
     expect(manha.map((r) => r.nome)).toEqual(["Ana"])
     expect(manha[0]).toMatchObject({ nome: "Ana", avaliacoes: 20 })
+  })
+
+  it("com dia, calcula o ranking só daquele dia, com uma avaliação de mínimo", async () => {
+    const coord = await criarUsuario("COORDENADOR")
+    const turma = await criarTurma("Manhã")
+    const oficina = await criarOficina("Judô")
+    const [ana, bia, caio] = await Promise.all(
+      ["Ana", "Bia", "Caio"].map((nome) => criarCrianca({ nome, turmaId: turma.id })),
+    )
+    // Dia 3: Ana 3 estrelas, Bia 5, Caio só presente (sem estrela). Dia 5: Ana 5, Bia 1.
+    const [dia3, dia5] = await criarSessoes(turma.id, oficina.id, MARCO.slice(0, 2))
+    await presenca(dia3, ana.id, "PRESENTE", 3)
+    await presenca(dia3, bia.id, "PRESENTE", 5)
+    await presenca(dia3, caio.id, "PRESENTE")
+    await presenca(dia5, ana.id, "PRESENTE", 5)
+    await presenca(dia5, bia.id, "PRESENTE", 1)
+
+    const res = await getRanking(coord.auth, "?ano=2026&mes=3&dia=3")
+    expect(res.status).toBe(200)
+    expect(res.body).toMatchObject({ tipo: "diario", ano: 2026, mes: 3, dia: 3, minimoAvaliacoes: 1, parcial: false })
+    expect(porTurma(res.body)["Manhã"].map((r) => [r.nome, r.media])).toEqual([
+      ["Bia", 5],
+      ["Ana", 3],
+    ])
+    // Caio esteve na aula, mas sem estrela: aparece entre quem ainda não entrou.
+    expect(res.body.turmas[0].abaixoDoMinimo).toEqual([{ criancaId: caio.id, nome: "Caio", avaliacoes: 0 }])
+
+    const dia5Res = await getRanking(coord.auth, "?ano=2026&mes=3&dia=5")
+    expect(porTurma(dia5Res.body)["Manhã"].map((r) => r.nome)).toEqual(["Ana", "Bia"])
+
+    // Sem dia, continua mensal.
+    expect((await getRanking(coord.auth, "?ano=2026&mes=3")).body).toMatchObject({ tipo: "mensal", dia: null })
   })
 
   it("professor vê só o top 10 por turma; a coordenação vê a lista completa", async () => {
