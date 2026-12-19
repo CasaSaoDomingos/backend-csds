@@ -3593,7 +3593,7 @@ components:
     # ---------------------------------------------------------------- Auditoria
     Auditoria:
       type: object
-      required: [id, acao, entidade, entidadeId, descricao, alteracoes, createdAt, usuario]
+      required: [id, acao, entidade, entidadeId, descricao, alteracoes, nomes, createdAt, usuario]
       properties:
         id: { $ref: "#/components/schemas/Uuid" }
         acao: { $ref: "#/components/schemas/AcaoAuditoria" }
@@ -3620,6 +3620,13 @@ components:
                     properties:
                       sensivel: { const: true }
                     additionalProperties: false
+        nomes:
+          type: object
+          additionalProperties: { type: string }
+          description: |
+            Nome legível de cada id que o registro cita (o registro alterado, as chaves e os valores de `alteracoes`):
+            aluno, usuário, turma, oficina, responsável, aula (`Judô · Manhã · 18/12/2026 às 08:00`) ou horário.
+            Id de outro tipo, ou de registro apagado, não aparece.
         createdAt: { $ref: "#/components/schemas/DataHora" }
         usuario:
           description: Autor da ação. `null` em tentativas de login com e-mail inexistente.

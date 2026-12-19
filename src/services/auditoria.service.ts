@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "../lib/prisma"
 import { ACOES_AUDITORIA, ENTIDADES_AUDITORIA } from "../lib/auditoria"
 import { buildPage, parsePagination } from "../lib/pagination"
-import { addDays, inicioDoDiaLocal, parseDateQuery } from "../lib/datetime"
+import { addDays, inicioDoDiaLocal, parseDateQuery, toDateString } from "../lib/datetime"
 import { AppError } from "../middlewares/error.middleware"
 import { parseStringQuery, validateEnum } from "../lib/validators"
 
@@ -27,6 +27,60 @@ const auditoriaSelect = {
   createdAt: true,
   usuario: { select: { id: true, nome: true } },
 } satisfies Prisma.AuditoriaSelect
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const DIAS = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"]
+const dataBr = (data: Date) => toDateString(data).split("-").reverse().join("/")
+
+type RegistroLido = { entidadeId: string | null; alteracoes: Prisma.JsonValue }
+
+// Ids que um registro cita: o registro alterado, as chaves de `alteracoes` (a chamada usa o id da
+// criança como chave, e "<id>.comportamento" para as estrelas) e os valores de campos de vínculo,
+// como turmaId ou professorIds (vários ids separados por vírgula).
+const idsCitados = ({ entidadeId, alteracoes }: RegistroLido): string[] => {
+  const ids = new Set<string>()
+  const juntar = (valor: unknown) => {
+    if (typeof valor !== "string") return
+    for (const parte of valor.split(",")) if (UUID.test(parte.trim())) ids.add(parte.trim())
+  }
+  juntar(entidadeId)
+  if (alteracoes && typeof alteracoes === "object" && !Array.isArray(alteracoes)) {
+    for (const [campo, alteracao] of Object.entries(alteracoes)) {
+      juntar(campo.split(".")[0])
+      if (alteracao && typeof alteracao === "object" && !Array.isArray(alteracao)) {
+        juntar(alteracao.de)
+        juntar(alteracao.para)
+      }
+    }
+  }
+  return [...ids]
+}
+
+// Nome legível de cada id: aluno, usuário, turma, oficina, responsável, aula ou horário.
+// Um id que não é de nenhum deles (ou de um registro apagado) fica de fora.
+const nomesDosIds = async (ids: string[]): Promise<Map<string, string>> => {
+  const nomes = new Map<string, string>()
+  if (ids.length === 0) return nomes
+  const where = { id: { in: ids } }
+  const doRotulo = { oficina: { select: { nome: true } }, turma: { select: { nome: true } } }
+  const [criancas, usuarios, turmas, oficinas, responsaveis, sessoes, horarios] = await Promise.all([
+    prisma.crianca.findMany({ where, select: { id: true, nome: true } }),
+    prisma.usuario.findMany({ where, select: { id: true, nome: true } }),
+    prisma.turma.findMany({ where, select: { id: true, nome: true } }),
+    prisma.oficina.findMany({ where, select: { id: true, nome: true } }),
+    prisma.responsavel.findMany({ where, select: { id: true, nome: true } }),
+    prisma.sessaoOficina.findMany({ where, select: { id: true, data: true, horaInicio: true, ...doRotulo } }),
+    prisma.horarioRecorrente.findMany({ where, select: { id: true, diaSemana: true, horaInicio: true, ...doRotulo } }),
+  ])
+  for (const item of [...criancas, ...usuarios, ...turmas, ...oficinas, ...responsaveis]) nomes.set(item.id, item.nome)
+  for (const s of sessoes) {
+    nomes.set(s.id, `${s.oficina.nome} · ${s.turma.nome} · ${dataBr(s.data)} às ${s.horaInicio}`)
+  }
+  for (const h of horarios) {
+    nomes.set(h.id, `${h.oficina.nome} · ${h.turma.nome} · ${DIAS[h.diaSemana]} às ${h.horaInicio}`)
+  }
+  return nomes
+}
 
 // Somente leitura: não existe rota para editar ou apagar a auditoria (e o banco também impede).
 export class AuditoriaService {
@@ -59,6 +113,14 @@ export class AuditoriaService {
       prisma.auditoria.findMany({ where, select: auditoriaSelect, orderBy: { createdAt: "desc" }, skip, take }),
       prisma.auditoria.count({ where }),
     ])
-    return buildPage(data, total, page, limit)
+    // Cada registro leva os nomes dos ids que cita, para a tela mostrar "Judô" em vez de um código.
+    const nomes = await nomesDosIds([...new Set(data.flatMap(idsCitados))])
+    const comNomes = data.map((registro) => ({
+      ...registro,
+      nomes: Object.fromEntries(
+        idsCitados(registro).flatMap((id) => (nomes.has(id) ? [[id, nomes.get(id) as string]] : [])),
+      ),
+    }))
+    return buildPage(comNomes, total, page, limit)
   }
 }

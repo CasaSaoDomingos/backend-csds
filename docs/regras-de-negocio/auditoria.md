@@ -36,6 +36,18 @@ Toda ação que altera dados, além dos logins, gera uma linha imutável na tabe
 
 Em `REGISTRAR_PRESENCA`, `alteracoes` traz cada criança marcada, com o status anterior e o novo.
 
+## Leitura por quem não é técnico
+
+A tela de auditoria é usada pela administração da Casa, não por programadores. Por isso:
+
+- Cada registro da lista vem com `nomes`: o nome de cada id que ele cita (no `entidadeId`, nas
+  chaves e nos valores de `alteracoes`), para a tela mostrar "Ana Clara Monteiro" ou
+  "Futsal · Manhã A · 18/12/2026 às 08:00" em vez de um código. Resolve alunos, usuários, turmas,
+  oficinas, responsáveis, aulas e horários; um id que não existe mais fica de fora.
+- O frontend traduz o resto: nome de cada campo ("Ativa", "Data de nascimento"), `true`/`false`
+  como "Sim"/"Não", datas no formato brasileiro, status por extenso e dado sensível como
+  "alterado (dado protegido)".
+
 ## Rotas
 
 | Método | Rota         | Quem  | O que faz                                                                                                    |

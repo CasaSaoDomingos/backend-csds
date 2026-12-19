@@ -229,6 +229,23 @@ describe("GET /auditoria", () => {
     expect(pagina.body.meta).toMatchObject({ page: 2, limit: 2, total: 3, totalPages: 2 })
   })
 
+  it("traz o nome de cada registro citado, para a tela não mostrar códigos", async () => {
+    const admin = await criarUsuario("ADMIN")
+    const coord = await criarUsuario("COORDENADOR")
+    const [manha, tarde] = await Promise.all([criarTurma("Manhã"), criarTurma("Tarde")])
+    const crianca = await criarCrianca({ nome: "Ana Lima", turmaId: manha.id })
+    await request(app)
+      .post(`/criancas/${crianca.id}/transferencias`)
+      .set("Authorization", coord.auth)
+      .send({ turmaId: tarde.id, motivo: "Mudou de horário na escola." })
+      .expect(201)
+
+    const res = await request(app).get("/auditoria?acao=TRANSFERIR").set("Authorization", admin.auth)
+    expect(res.status).toBe(200)
+    expect(res.body.data[0].alteracoes).toEqual({ turmaId: { de: manha.id, para: tarde.id } })
+    expect(res.body.data[0].nomes).toEqual({ [crianca.id]: "Ana Lima", [manha.id]: "Manhã", [tarde.id]: "Tarde" })
+  })
+
   it("rejeita filtros inválidos", async () => {
     const admin = await criarUsuario("ADMIN")
     for (const query of ["acao=APAGAR_TUDO", "entidade=senhas", "de=ontem", "de=2026-02-10&ate=2026-02-01"]) {
