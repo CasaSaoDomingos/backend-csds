@@ -15,6 +15,9 @@
 - A oficina **não** guarda dia, hora, turma nem professor: isso fica nos [horários e sessões](calendario.md).
 - O detalhe (`GET /oficinas/:id`) traz os **professores** da oficina e a contagem de **matrículas** por status. Os professores saem dos horários recorrentes ativos e vigentes (sem fim de vigência ou com fim a partir de hoje), contando só usuários ativos. Não existe outra tabela de vínculo, para não haver duas fontes de verdade.
 - `DELETE /oficinas/:id` desativa a oficina (`ativa = false`), preservando o histórico.
+- Para reativar, `PUT /oficinas/:id` com `ativa: true` (na tela: Editar → Ativa), como nas turmas.
+- Enquanto a oficina está desativada, ninguém é matriculado nela e nenhuma matrícula dela é
+  reativada: a API responde `400` pedindo para reativar a oficina antes.
 
 ## Matrículas
 
