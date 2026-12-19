@@ -2032,6 +2032,10 @@ paths:
       tags: [Nutrição]
       operationId: registrarMedicao
       summary: Registrar medição
+      description: >-
+        A resposta traz o IMC (peso / altura², com uma casa decimal). Se ele ficou menor que o da
+        medição anterior da criança (pela data), a API abre um alerta nutricional na mesma transação
+        e o devolve em `alerta`.
       x-perfis: [COORDENADOR, ADMIN]
       requestBody:
         required: true
@@ -2052,10 +2056,15 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [message, registro]
+                required: [message, registro, alerta]
                 properties:
                   message: { type: string }
                   registro: { $ref: "#/components/schemas/RegistroNutricional" }
+                  alerta:
+                    description: Alerta aberto automaticamente por queda do IMC, ou null.
+                    oneOf:
+                      - { $ref: "#/components/schemas/AlertaNutricional" }
+                      - { type: "null" }
         "400": { $ref: "#/components/responses/ErroValidacao" }
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "403": { $ref: "#/components/responses/SemPermissao" }

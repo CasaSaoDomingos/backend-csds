@@ -16,8 +16,11 @@ export class NutricaoController {
 
   public async createRegistro(req: Request, res: Response, next: NextFunction): Promise<void> {
     try {
-      const result = await nutricaoService.createRegistro(getActor(req), req.body)
-      res.status(201).json({ message: "Medição registrada com sucesso.", registro: result })
+      const { registro, alerta } = await nutricaoService.createRegistro(getActor(req), req.body)
+      const message = alerta
+        ? "Medição registrada. O IMC caiu desde a medição anterior e um alerta foi aberto."
+        : "Medição registrada com sucesso."
+      res.status(201).json({ message, registro, alerta })
     } catch (error) {
       next(error)
     }

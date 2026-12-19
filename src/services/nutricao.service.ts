@@ -2,7 +2,7 @@ import { Prisma } from "@prisma/client"
 import { prisma } from "../lib/prisma"
 import { AppError } from "../middlewares/error.middleware"
 import { AuthUser } from "../middlewares/auth.middleware"
-import { parseDateQuery, todayDateOnly } from "../lib/datetime"
+import { parseDateQuery, toDateString, todayDateOnly } from "../lib/datetime"
 import { buildPage, parsePagination } from "../lib/pagination"
 import {
   parseBooleanQuery,
@@ -13,7 +13,7 @@ import {
   validateRequiredId,
   validateText,
 } from "../lib/validators"
-import { comAuditoria } from "../lib/auditoria"
+import { comAuditoria, registrarAuditoria } from "../lib/auditoria"
 
 export interface CreateRegistroNutricionalData {
   criancaId: string
@@ -45,6 +45,15 @@ export interface AlertaListQuery {
 
 const ORDENS = ["asc", "desc"] as const
 
+// IMC (peso / altura²) com uma casa decimal, como aparece nas telas. É esse valor que se compara
+// para o alerta automático: queda que não aparece na tela não abre alerta.
+export const calcularImc = (pesoKg: number, alturaM: number): number | null =>
+  alturaM > 0 ? Math.round((pesoKg / (alturaM * alturaM)) * 10) / 10 : null
+
+const numero = (valor: number, casas: number) =>
+  valor.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas })
+const dataBr = (data: Date) => toDateString(data).split("-").reverse().join("/")
+
 const registroSelect = {
   id: true,
   data: true,
@@ -75,7 +84,7 @@ export const formatRegistroNutricional = <T extends RegistroComMedidas>(registro
     ...registro,
     pesoKg,
     alturaM,
-    imc: alturaM > 0 ? Math.round((pesoKg / (alturaM * alturaM)) * 10) / 10 : null,
+    imc: calcularImc(pesoKg, alturaM),
   }
 }
 
@@ -123,21 +132,57 @@ export class NutricaoService {
     }
     await assertCriancaAtiva(criancaId)
 
-    const registro = await comAuditoria(
-      (tx) =>
-        tx.registroNutricional.create({
-          data: { criancaId, data: dia, pesoKg, alturaM, registradoPorId: actor.id },
-          select: registroSelect,
-        }),
-      (criado) => ({
+    const { registro, alerta } = await prisma.$transaction(async (tx) => {
+      const criado = await tx.registroNutricional.create({
+        data: { criancaId, data: dia, pesoKg, alturaM, registradoPorId: actor.id },
+        select: registroSelect,
+      })
+      await registrarAuditoria(tx, {
         acao: "CRIAR",
         entidade: "registro_nutricional",
         entidadeId: criado.id,
         descricao: `Medição de peso e altura da criança ${criancaId}.`,
-      }),
-    )
+      })
 
-    return formatRegistroNutricional(registro)
+      // Compara o IMC com o da medição anterior (pela data): qualquer queda abre um alerta.
+      const anterior = await tx.registroNutricional.findFirst({
+        where: { criancaId, id: { not: criado.id }, data: { lte: dia } },
+        orderBy: [{ data: "desc" }, { createdAt: "desc" }],
+        select: { data: true, pesoKg: true, alturaM: true },
+      })
+      if (!anterior) return { registro: criado, alerta: null }
+
+      const pesoAnterior = Number(anterior.pesoKg)
+      const alturaAnterior = Number(anterior.alturaM)
+      const imcAnterior = calcularImc(pesoAnterior, alturaAnterior)
+      const imcAtual = calcularImc(pesoKg, alturaM)
+      if (imcAnterior === null || imcAtual === null || imcAtual >= imcAnterior) {
+        return { registro: criado, alerta: null }
+      }
+      const queda = Math.round(((imcAnterior - imcAtual) / imcAnterior) * 1000) / 10
+
+      // Peso e altura vão junto: o IMC também cai quando a criança cresce sem ganhar peso.
+      const novoAlerta = await tx.alertaNutricional.create({
+        data: {
+          criancaId,
+          descricao:
+            `Queda do IMC: ${numero(imcAnterior, 1)} em ${dataBr(anterior.data)} e ` +
+            `${numero(imcAtual, 1)} em ${dataBr(dia)} (${queda.toLocaleString("pt-BR")}% a menos). ` +
+            `Peso de ${numero(pesoAnterior, 2)} kg para ${numero(pesoKg, 2)} kg e altura de ` +
+            `${numero(alturaAnterior, 2)} m para ${numero(alturaM, 2)} m. Alerta aberto automaticamente pelo sistema.`,
+        },
+        select: alertaSelect,
+      })
+      await registrarAuditoria(tx, {
+        acao: "CRIAR",
+        entidade: "alerta_nutricional",
+        entidadeId: novoAlerta.id,
+        descricao: `Alerta automático: IMC caiu de ${imcAnterior} para ${imcAtual} (criança ${criancaId}).`,
+      })
+      return { registro: criado, alerta: novoAlerta }
+    })
+
+    return { registro: formatRegistroNutricional(registro), alerta }
   }
 
   // Remoção real: serve para corrigir um lançamento errado.
