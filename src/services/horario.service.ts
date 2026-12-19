@@ -25,7 +25,7 @@ import {
   validateRequiredId,
 } from "../lib/validators"
 import { removerSessoesFuturas, SessaoService } from "./sessao.service"
-import { alteracoesEntre, comAuditoria, registrarAuditoria } from "../lib/auditoria"
+import { alteracoesEntre, comAuditoria, DIAS_SEMANA, quantidade, registrarAuditoria } from "../lib/auditoria"
 import { AuthUser } from "../middlewares/auth.middleware"
 
 export interface CreateHorarioData {
@@ -187,7 +187,7 @@ export class HorarioService {
         acao: "CRIAR",
         entidade: "horario",
         entidadeId: criado.id,
-        descricao: `Horário semanal: dia ${diaSemana}, ${horaInicio} às ${horaFim}.`,
+        descricao: `Horário de ${criado.oficina.nome} · ${criado.turma.nome}: ${DIAS_SEMANA[diaSemana]}, ${horaInicio} às ${horaFim}.`,
       }),
     )
 
@@ -255,7 +255,7 @@ export class HorarioService {
           acao: "CRIAR",
           entidade: "horario",
           entidadeId: horario.id,
-          descricao: `Horário semanal: dia ${diaSemana}, ${horaInicio} às ${horaFim}.`,
+          descricao: `Horário de ${horario.oficina.nome} · ${horario.turma.nome}: ${DIAS_SEMANA[diaSemana]}, ${horaInicio} às ${horaFim}.`,
         })
         criados.push(horario)
       }
@@ -348,7 +348,8 @@ export class HorarioService {
         acao: "EDITAR",
         entidade: "horario",
         entidadeId: id,
-        descricao: removidas > 0 ? `Sessões futuras removidas: ${removidas}.` : null,
+        descricao:
+          removidas > 0 ? `${quantidade(removidas, "aula futura removida", "aulas futuras removidas")}.` : null,
         alteracoes: alteracoesEntre(atual, {
           oficinaId,
           turmaId,
@@ -413,7 +414,10 @@ export class HorarioService {
         acao: "EDITAR",
         entidade: "horario",
         entidadeId: id,
-        descricao: `Professores do horário e de ${sessaoIds.length} sessão(ões) futura(s) atualizados.`,
+        descricao:
+          sessaoIds.length > 0
+            ? `Professores do horário atualizados, também em ${quantidade(sessaoIds.length, "aula futura", "aulas futuras")}.`
+            : "Professores do horário atualizados.",
         alteracoes: {
           professorIds: {
             de: atual.professores.map((item) => item.professorId).join(","),
@@ -439,7 +443,10 @@ export class HorarioService {
         acao: "DESATIVAR",
         entidade: "horario",
         entidadeId: id,
-        descricao: `Sessões futuras removidas: ${total}.`,
+        descricao:
+          total > 0
+            ? `Horário desativado: ${quantidade(total, "aula futura removida", "aulas futuras removidas")}.`
+            : "Horário desativado. Não havia aulas futuras para remover.",
       })
       return total
     })

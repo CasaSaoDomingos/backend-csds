@@ -3,7 +3,7 @@ import { prisma } from "../lib/prisma"
 import { AppError } from "../middlewares/error.middleware"
 import { AuthUser } from "../middlewares/auth.middleware"
 import { todayDateOnly } from "../lib/datetime"
-import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
+import { alteracoesEntre, comAuditoria, SITUACAO_META_LEGIVEL } from "../lib/auditoria"
 import {
   parseBooleanQuery,
   parseStringQuery,
@@ -365,7 +365,7 @@ export class PlanoNutricionalService {
         acao: "ENCERRAR",
         entidade: "meta_nutricional",
         entidadeId: id,
-        descricao: `Meta nutricional de ${meta.crianca.nome} encerrada como ${situacao}.`,
+        descricao: `Meta nutricional de ${meta.crianca.nome} encerrada como ${SITUACAO_META_LEGIVEL[situacao]}.`,
         alteracoes: { situacao: { de: "EM_ANDAMENTO", para: situacao } },
       }),
     )

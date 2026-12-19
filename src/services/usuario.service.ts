@@ -5,7 +5,7 @@ import { AppError } from "../middlewares/error.middleware"
 import { AuthUser, Role } from "../middlewares/auth.middleware"
 import { validateOptionalCelular } from "../lib/validators"
 import { BCRYPT_COST } from "./auth.service"
-import { alteracoesEntre, comAuditoria } from "../lib/auditoria"
+import { alteracoesEntre, comAuditoria, PERFIL_LEGIVEL } from "../lib/auditoria"
 
 const ROLES: Role[] = ["PROFESSOR", "COORDENADOR", "ADMIN"]
 const MIN_SENHA = 8
@@ -141,7 +141,7 @@ export class UserService {
         acao: "CRIAR",
         entidade: "usuario",
         entidadeId: usuario.id,
-        descricao: `Conta de ${nome} (${role}) criada.`,
+        descricao: `Conta de ${nome} (${PERFIL_LEGIVEL[role]}) criada.`,
       }),
     )
   }

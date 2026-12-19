@@ -186,6 +186,113 @@ describe("o que é registrado", () => {
   })
 })
 
+describe("descrições legíveis", () => {
+  it("as descrições citam nomes, datas do Brasil e palavras comuns, nunca códigos", async () => {
+    const prof = await criarUsuario("PROFESSOR")
+    const coord = await criarUsuario("COORDENADOR")
+    const [turma, oficina] = await Promise.all([criarTurma("Manhã A"), criarOficina("Futsal")])
+    const crianca = await criarCrianca({ nome: "Ana Lima", turmaId: turma.id })
+    await matricular(crianca.id, oficina.id)
+    const hoje = todayDateOnly()
+    const sessao = await criarSessao({
+      oficinaId: oficina.id,
+      turmaId: turma.id,
+      data: hoje,
+      professorIds: [prof.usuario.id],
+    })
+    const comoProf = (metodo: "post" | "put", rota: string, corpo: object) =>
+      request(app)[metodo](rota).set("Authorization", prof.auth).send(corpo)
+    const comoCoord = (metodo: "post" | "put" | "delete", rota: string, corpo: object = {}) =>
+      request(app)[metodo](rota).set("Authorization", coord.auth).send(corpo)
+
+    // Chamada, justificativa, relato e nota, pelo professor.
+    await comoProf("post", `/sessoes/${sessao.id}/chamada`, {}).expect(200)
+    await comoProf("put", `/sessoes/${sessao.id}/presencas`, {
+      presencas: [{ criancaId: crianca.id, status: "FALTOU" }],
+    }).expect(200)
+    const presenca = await prisma.presenca.findFirstOrThrow({ where: { sessaoId: sessao.id } })
+    await comoProf("post", `/presencas/${presenca.id}/justificativa`, { motivo: "Consulta médica." }).expect(200)
+    await comoProf("post", `/presencas/${presenca.id}/justificativa`, { motivo: "Consulta no posto." }).expect(200)
+    await comoProf("post", "/relatorios-comportamento", {
+      criancaId: crianca.id,
+      sessaoId: sessao.id,
+      texto: "Saiu da quadra sem avisar.",
+    }).expect(201)
+    await comoProf("post", "/registros-aula", { criancaId: crianca.id, sessaoId: sessao.id, nota: 8 }).expect(201)
+
+    // Responsável, histórico e nutrição, pela coordenação.
+    const responsavel = await comoCoord("post", "/responsaveis", { nome: "Joana Lima", celular: "47999999999" }).expect(
+      201,
+    )
+    const responsavelId = responsavel.body.responsavel?.id ?? responsavel.body.id
+    await comoCoord("post", `/criancas/${crianca.id}/responsaveis`, { responsavelId, parentesco: "MAE" }).expect(201)
+    await comoCoord("put", `/criancas/${crianca.id}/responsaveis/${responsavelId}`, { contatoEmergencia: true }).expect(
+      200,
+    )
+    await comoCoord("delete", `/criancas/${crianca.id}/responsaveis/${responsavelId}`).expect(200)
+    await comoCoord("post", `/criancas/${crianca.id}/historico`, {
+      tipo: "Acompanhamento pedagógico",
+      descricao: "Conversa com a escola.",
+      dataEvento: toDateString(hoje),
+    }).expect(201)
+    const semanaPassada = new Date(hoje.getTime() - 7 * 86_400_000)
+    const primeira = await comoCoord("post", "/nutricao/registros", {
+      criancaId: crianca.id,
+      data: toDateString(semanaPassada),
+      pesoKg: 30,
+      alturaM: 1.3,
+    }).expect(201)
+    await comoCoord("post", "/nutricao/registros", { criancaId: crianca.id, pesoKg: 28, alturaM: 1.3 }).expect(201)
+    await comoCoord("delete", `/nutricao/registros/${primeira.body.registro.id}`).expect(200)
+    await comoCoord("post", "/nutricao/alertas", {
+      criancaId: crianca.id,
+      descricao: "Pouco apetite no lanche.",
+    }).expect(201)
+
+    const descricoes = (await prisma.auditoria.findMany({ where: { descricao: { not: null } } })).map(
+      (r) => r.descricao as string,
+    )
+    for (const descricao of descricoes) {
+      expect(descricao, descricao).not.toMatch(/[0-9a-f]{8}-[0-9a-f]{4}-/i)
+      expect(descricao, descricao).not.toMatch(/\d{4}-\d{2}-\d{2}/)
+      expect(descricao, descricao).not.toMatch(/\b(?!IMC\b)[A-Z]{3,}(_[A-Z]+)*\b/)
+    }
+    const dia = toDateString(hoje).split("-").reverse().join("/")
+    expect(descricoes).toEqual(
+      expect.arrayContaining([
+        `Falta de Ana Lima justificada (Futsal · Manhã A · ${dia} às 08:00).`,
+        "Motivo da falta de Ana Lima reenviado; a justificativa voltou a aguardar a avaliação da coordenação.",
+        `Relato de comportamento de Ana Lima (Futsal · Manhã A · ${dia} às 08:00).`,
+        `Nota ou observação de Ana Lima em Futsal (${dia}).`,
+        "Joana Lima vinculado(a) a Ana Lima como mãe, contato principal.",
+        "Vínculo de Joana Lima com Ana Lima.",
+        "Joana Lima deixou de ser responsável por Ana Lima.",
+        'Registro "Acompanhamento pedagógico" no histórico de Ana Lima.',
+        `Medição de peso e altura de Ana Lima em ${dia}.`,
+        "Alerta automático: o IMC de Ana Lima caiu de 17,8 para 16,6.",
+        "Alerta nutricional de Ana Lima.",
+      ]),
+    )
+  })
+
+  it("um registro antigo com código na descrição traz o nome desse código", async () => {
+    const admin = await criarUsuario("ADMIN")
+    const crianca = await criarCrianca({ nome: "Bia Souza" })
+    await comAuditoria(
+      async () => crianca,
+      () => ({
+        acao: "CRIAR",
+        entidade: "historico",
+        descricao: `Registro "Ocorrência" no histórico da criança ${crianca.id}.`,
+      }),
+    )
+
+    const res = await request(app).get("/auditoria?entidade=historico").set("Authorization", admin.auth)
+    expect(res.status).toBe(200)
+    expect(res.body.data[0].nomes).toEqual({ [crianca.id]: "Bia Souza" })
+  })
+})
+
 describe("GET /auditoria", () => {
   it("é exclusivo de ADMIN", async () => {
     for (const role of ["COORDENADOR", "PROFESSOR"] as const) {

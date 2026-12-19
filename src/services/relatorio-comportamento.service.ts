@@ -6,7 +6,7 @@ import { assertPodeOperarSessao, isCoordenacao } from "../lib/access"
 import { parseDateQuery, todayDateOnly } from "../lib/datetime"
 import { buildPage, parsePagination } from "../lib/pagination"
 import { parseStringQuery, validateEnum, validateRequiredId, validateText } from "../lib/validators"
-import { comAuditoria } from "../lib/auditoria"
+import { comAuditoria, nomeDaCrianca, rotuloDaAula, selectRotuloDaAula } from "../lib/auditoria"
 
 const STATUS_RELATO = Object.values(StatusRelatorioComportamento)
 
@@ -142,7 +142,10 @@ export class RelatorioComportamentoService {
     const sessaoId = validateRequiredId(data?.sessaoId, "sessaoId")
     const texto = validateText(data?.texto, "O texto do relato", 10, 2000)
 
-    const sessao = await prisma.sessaoOficina.findUnique({ where: { id: sessaoId }, select: { status: true } })
+    const sessao = await prisma.sessaoOficina.findUnique({
+      where: { id: sessaoId },
+      select: { status: true, ...selectRotuloDaAula },
+    })
     if (!sessao) throw new AppError("Sessão não encontrada.", 404)
     await assertPodeOperarSessao(actor, sessaoId)
     if (sessao.status === "CANCELADA") throw new AppError("A sessão está cancelada.", 400)
@@ -155,6 +158,7 @@ export class RelatorioComportamentoService {
       throw new AppError("A criança não está na lista desta sessão. Abra a chamada primeiro.", 400)
     }
 
+    const nomeAluno = await nomeDaCrianca(criancaId)
     // Autor, status e datas são definidos pelo sistema, nunca pelo corpo da requisição.
     const relato = await comAuditoria(
       (tx) =>
@@ -166,7 +170,7 @@ export class RelatorioComportamentoService {
         acao: "CRIAR",
         entidade: "relatorio_comportamento",
         entidadeId: criado.id,
-        descricao: `Relato de comportamento da criança ${criancaId} na sessão ${sessaoId}.`,
+        descricao: `Relato de comportamento de ${nomeAluno} (${rotuloDaAula(sessao)}).`,
       }),
     )
     return paraPerfil(actor, relato)
@@ -242,7 +246,7 @@ export class RelatorioComportamentoService {
           acao: "CRIAR",
           entidade: "historico",
           entidadeId: historicoId,
-          descricao: `Registro automático "${TIPO_HISTORICO_CONTATO}" no histórico da criança ${atual.crianca.id}.`,
+          descricao: `Registro automático "${TIPO_HISTORICO_CONTATO}" no histórico de ${atual.crianca.nome}.`,
         },
       ],
     ).then(({ relato }) => relato)

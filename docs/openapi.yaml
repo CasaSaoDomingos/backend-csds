@@ -3664,8 +3664,9 @@ components:
           type: object
           additionalProperties: { type: string }
           description: |
-            Nome legível de cada id que o registro cita (o registro alterado, as chaves e os valores de `alteracoes`):
-            aluno, usuário, turma, oficina, responsável, aula (`Judô · Manhã · 18/12/2026 às 08:00`) ou horário.
+            Nome legível de cada id que o registro cita (o registro alterado, as chaves e os valores de `alteracoes`
+            e os ids escritos na `descricao` por versões antigas): aluno, usuário, turma, oficina, responsável,
+            aula (`Judô · Manhã · 18/12/2026 às 08:00`), horário ou presença (`Ana · Judô · Manhã · 18/12/2026 às 08:00`).
             Id de outro tipo, ou de registro apagado, não aparece.
         createdAt: { $ref: "#/components/schemas/DataHora" }
         usuario:

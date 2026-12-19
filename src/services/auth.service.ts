@@ -170,7 +170,8 @@ export class AuthService {
         entidade: "usuario",
         entidadeId: usuarioId,
         usuarioId,
-        descricao: "Um refresh token já usado foi reapresentado. As sessões deste login foram encerradas.",
+        descricao:
+          "Um acesso antigo deste login foi usado de novo. Por segurança, as sessões abertas foram encerradas.",
       }),
     )
   }
