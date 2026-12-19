@@ -129,6 +129,35 @@ describe("parametrizações do sistema", () => {
     await salvar(auth, { categoriasOficina: ["Esporte"] })
   })
 
+  it("as opções das listas não repetem nome, nem com maiúsculas diferentes", async () => {
+    const { auth } = await criarUsuario("COORDENADOR")
+    const criar = (rota: string, body: object) => request(app).post(rota).set("Authorization", auth).send(body)
+    const editar = (rota: string, body: object) => request(app).put(rota).set("Authorization", auth).send(body)
+
+    const alugada = await criar("/dominios/tipos-moradia", { nome: "Casa de parentes" })
+    expect(alugada.status).toBe(201)
+    const repetida = await criar("/dominios/tipos-moradia", { nome: "  casa DE  parentes " })
+    expect(repetida.status).toBe(409)
+    expect(repetida.body.message).toBe('Já existe a opção "Casa de parentes" nesta lista.')
+    const cedida = await criar("/dominios/tipos-moradia", { nome: "Ocupação" })
+    expect(
+      (await editar(`/dominios/tipos-moradia/${cedida.body.tipoMoradia.id}`, { nome: "CASA DE PARENTES" })).status,
+    ).toBe(409)
+    // Mudar só a caixa do próprio nome é permitido.
+    expect(
+      (await editar(`/dominios/tipos-moradia/${alugada.body.tipoMoradia.id}`, { nome: "casa de parentes" })).status,
+    ).toBe(200)
+
+    const medio = await criar("/dominios/escolaridades", { nome: "Técnico", ordem: 4 })
+    expect(medio.status).toBe(201)
+    expect((await criar("/dominios/escolaridades", { nome: "TÉCNICO", ordem: 5 })).status).toBe(409)
+    const superior = await criar("/dominios/escolaridades", { nome: "Mestrado", ordem: 6 })
+    expect((await editar(`/dominios/escolaridades/${superior.body.escolaridade.id}`, { nome: "técnico" })).status).toBe(
+      409,
+    )
+    expect((await editar(`/dominios/escolaridades/${medio.body.escolaridade.id}`, { ordem: 3 })).status).toBe(200)
+  })
+
   it("aplica a faixa de idade e o máximo de oficinas ativas na matrícula", async () => {
     const { auth } = await criarUsuario("COORDENADOR")
     const turma = await criarTurma()

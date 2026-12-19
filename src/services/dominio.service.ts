@@ -40,6 +40,20 @@ const distinctTexto = async (campo: "serie" | "bairro"): Promise<string[]> => {
   return Array.from(mapa.values()).sort(naturalCompare)
 }
 
+// "Alugada" e "alugada" seriam duas opções iguais na ficha: o nome não pode repetir,
+// sem diferenciar maiúsculas. Na edição, o próprio registro não conta.
+const garantirNomeLivre = async (lista: "escolaridade" | "tipoMoradia", nome: string, ignorarId?: string) => {
+  const where = {
+    nome: { equals: nome, mode: "insensitive" as const },
+    ...(ignorarId ? { NOT: { id: ignorarId } } : {}),
+  }
+  const existente =
+    lista === "escolaridade"
+      ? await prisma.escolaridade.findFirst({ where, select: { nome: true } })
+      : await prisma.tipoMoradia.findFirst({ where, select: { nome: true } })
+  if (existente) throw new AppError(`Já existe a opção "${existente.nome}" nesta lista.`, 409)
+}
+
 export class DominioService {
   // Tudo que os formulários e filtros do front precisam, em uma chamada só.
   public async listar() {
@@ -67,6 +81,7 @@ export class DominioService {
     const nome = normalizeSpaces(validateText(data?.nome, "O nome", 2, 60))
     const ordem = validateNumber(data?.ordem, "A ordem", 0, 1000, 0)
     const baixa = data?.baixa === undefined ? false : validateBoolean(data.baixa, "baixa")
+    await garantirNomeLivre("escolaridade", nome)
     return comAuditoria(
       (tx) => tx.escolaridade.create({ data: { nome, ordem, baixa } }),
       (item) => ({
@@ -88,6 +103,7 @@ export class DominioService {
       ...(data?.ordem !== undefined ? { ordem: validateNumber(data.ordem, "A ordem", 0, 1000, 0) } : {}),
       ...(data?.baixa !== undefined ? { baixa: validateBoolean(data.baixa, "baixa") } : {}),
     }
+    if (payload.nome !== undefined) await garantirNomeLivre("escolaridade", payload.nome, id)
     return comAuditoria(
       (tx) => tx.escolaridade.update({ where: { id }, data: payload }),
       () => ({ acao: "EDITAR", entidade: "escolaridade", entidadeId: id, alteracoes: alteracoesEntre(atual, payload) }),
@@ -97,6 +113,7 @@ export class DominioService {
   public async criarTipoMoradia(data: DominioData) {
     const nome = normalizeSpaces(validateText(data?.nome, "O nome", 2, 60))
     const precaria = data?.precaria === undefined ? false : validateBoolean(data.precaria, "precaria")
+    await garantirNomeLivre("tipoMoradia", nome)
     return comAuditoria(
       (tx) => tx.tipoMoradia.create({ data: { nome, precaria } }),
       (item) => ({
@@ -117,6 +134,7 @@ export class DominioService {
       ...(data?.nome !== undefined ? { nome: normalizeSpaces(validateText(data.nome, "O nome", 2, 60)) } : {}),
       ...(data?.precaria !== undefined ? { precaria: validateBoolean(data.precaria, "precaria") } : {}),
     }
+    if (payload.nome !== undefined) await garantirNomeLivre("tipoMoradia", payload.nome, id)
     return comAuditoria(
       (tx) => tx.tipoMoradia.update({ where: { id }, data: payload }),
       () => ({ acao: "EDITAR", entidade: "tipo_moradia", entidadeId: id, alteracoes: alteracoesEntre(atual, payload) }),
