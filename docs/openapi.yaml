@@ -3091,7 +3091,8 @@ paths:
         devolve o ranking anual; com `mes`, o mensal. A média ignora presenças sem estrelas e
         aulas canceladas, e cada avaliação conta para a turma da sessão. Empates dividem a mesma
         posição, então a lista pode ter mais nomes que o limite. Coordenação e admin veem a lista
-        completa; o professor vê apenas o top 10 de cada turma.
+        completa; o professor vê apenas o top 10 de cada turma. Toda turma com chamada no período
+        aparece, mesmo com o ranking vazio.
       x-perfis: [PROFESSOR, COORDENADOR, ADMIN]
       parameters:
         - {
@@ -3149,6 +3150,18 @@ paths:
                               avaliacoes: { type: integer }
                               taxaPresenca:
                                 { type: [number, "null"], description: "% de presença no período. null sem chamadas." }
+                        abaixoDoMinimo:
+                          type: array
+                          description: >-
+                            Só para coordenação e admin. Crianças com chamada na turma que ainda não têm o mínimo de
+                            avaliações, em ordem alfabética, com a quantidade de avaliações (sem a média).
+                          items:
+                            type: object
+                            required: [criancaId, nome, avaliacoes]
+                            properties:
+                              criancaId: { type: string }
+                              nome: { type: string }
+                              avaliacoes: { type: integer }
         "400": { $ref: "#/components/responses/ErroValidacao" }
         "401": { $ref: "#/components/responses/NaoAutenticado" }
         "403": { $ref: "#/components/responses/SemPermissao" }

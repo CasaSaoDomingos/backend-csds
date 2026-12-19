@@ -3,7 +3,15 @@ import { beforeEach, describe, expect, it } from "vitest"
 import app from "../../src/app"
 import { prisma } from "../../src/lib/prisma"
 import { resetDatabase } from "../support/database"
-import { criarCrianca, criarOficina, criarSessao, criarTurma, criarUsuario, dataUtc } from "../support/factories"
+import {
+  criarCrianca,
+  criarOficina,
+  criarSessao,
+  criarTurma,
+  criarUsuario,
+  dataUtc,
+  matricular,
+} from "../support/factories"
 
 beforeEach(resetDatabase)
 
@@ -168,5 +176,89 @@ describe("ranking de comportamento (tempo real)", () => {
 
     const comoCoord = await getRanking(coord.auth, "?ano=2026&mes=3&limite=50")
     expect(comoCoord.body.turmas[0].ranking).toHaveLength(12)
+  })
+
+  it("mostra a turma sem ninguém no mínimo e, só à coordenação, quem ainda não entrou", async () => {
+    const coord = await criarUsuario("COORDENADOR")
+    const prof = await criarUsuario("PROFESSOR")
+    const turma = await criarTurma("Manhã")
+    const oficina = await criarOficina("Judô")
+    const [bia, ana, caio] = await Promise.all(
+      ["Bia", "Ana", "Caio"].map((nome) => criarCrianca({ nome, turmaId: turma.id })),
+    )
+    const sess = await criarSessoes(turma.id, oficina.id, MARCO.slice(0, 2))
+    // Ninguém chega às 4 avaliações do mês. Caio só teve presença sem estrela.
+    await presenca(sess[0], bia.id, "PRESENTE", 5)
+    await presenca(sess[1], bia.id, "PRESENTE", 5)
+    await presenca(sess[0], ana.id, "PRESENTE", 2)
+    await presenca(sess[0], caio.id, "PRESENTE")
+
+    const comoCoord = await getRanking(coord.auth, "?ano=2026&mes=3")
+    expect(comoCoord.body.turmas).toHaveLength(1)
+    expect(comoCoord.body.turmas[0]).toMatchObject({ turma: "Manhã", ranking: [] })
+    expect(comoCoord.body.turmas[0].abaixoDoMinimo).toEqual([
+      { criancaId: ana.id, nome: "Ana", avaliacoes: 1 },
+      { criancaId: bia.id, nome: "Bia", avaliacoes: 2 },
+      { criancaId: caio.id, nome: "Caio", avaliacoes: 0 },
+    ])
+
+    const comoProf = await getRanking(prof.auth, "?ano=2026&mes=3")
+    expect(comoProf.body.turmas[0].ranking).toEqual([])
+    expect(comoProf.body.turmas[0]).not.toHaveProperty("abaixoDoMinimo")
+  })
+
+  it("as estrelas salvas na chamada mudam o ranking na hora, inclusive quando corrigidas", async () => {
+    const coord = await criarUsuario("COORDENADOR")
+    const prof = await criarUsuario("PROFESSOR")
+    const turma = await criarTurma("Manhã")
+    const oficina = await criarOficina("Judô")
+    const [ana, bia, caio] = await Promise.all(
+      ["Ana", "Bia", "Caio"].map((nome) => criarCrianca({ nome, turmaId: turma.id })),
+    )
+    await Promise.all([ana, bia, caio].map((c) => matricular(c.id, oficina.id)))
+
+    // Quatro aulas já feitas: Ana média 4,75, Bia média 4 e Caio com só 3 avaliações (fora do ranking).
+    const feitas = await criarSessoes(turma.id, oficina.id, MARCO.slice(0, 4), "REALIZADA")
+    for (const [i, s] of feitas.entries()) {
+      await presenca(s, ana.id, "PRESENTE", i === 3 ? 4 : 5)
+      await presenca(s, bia.id, "PRESENTE", 4)
+      await presenca(s, caio.id, i === 3 ? "FALTOU" : "PRESENTE", i === 3 ? null : 5)
+    }
+    const ranking = async () => porTurma((await getRanking(coord.auth, "?ano=2026&mes=3")).body)["Manhã"]
+
+    const antes = await getRanking(coord.auth, "?ano=2026&mes=3")
+    expect(porTurma(antes.body)["Manhã"].map((r) => r.nome)).toEqual(["Ana", "Bia"])
+    expect(antes.body.turmas[0].abaixoDoMinimo).toEqual([{ criancaId: caio.id, nome: "Caio", avaliacoes: 3 }])
+
+    // O professor escalado faz a chamada da quinta aula pela API, como na tela de chamada.
+    const aula = await criarSessao({
+      oficinaId: oficina.id,
+      turmaId: turma.id,
+      data: MARCO[4],
+      professorIds: [prof.usuario.id],
+    })
+    await request(app).post(`/sessoes/${aula.id}/chamada`).set("Authorization", prof.auth).expect(200)
+    const salvarChamada = (presencas: { criancaId: string; status: string; comportamento?: number }[]) =>
+      request(app).put(`/sessoes/${aula.id}/presencas`).set("Authorization", prof.auth).send({ presencas }).expect(200)
+
+    await salvarChamada([
+      { criancaId: ana.id, status: "PRESENTE", comportamento: 1 },
+      { criancaId: bia.id, status: "PRESENTE", comportamento: 5 },
+      { criancaId: caio.id, status: "PRESENTE", comportamento: 5 },
+    ])
+    // Caio chega às 4 avaliações e entra em 1º; Ana cai para (19 + 1) / 5 = 4.
+    expect(await ranking()).toMatchObject([
+      { posicao: 1, nome: "Caio", media: 5, avaliacoes: 4 },
+      { posicao: 2, nome: "Bia", media: 4.2, avaliacoes: 5 },
+      { posicao: 3, nome: "Ana", media: 4, avaliacoes: 5 },
+    ])
+
+    // Corrigir a estrela da Ana na mesma chamada também reflete na hora.
+    await salvarChamada([{ criancaId: ana.id, status: "PRESENTE", comportamento: 5 }])
+    expect((await ranking()).map((r) => [r.posicao, r.nome, r.media])).toEqual([
+      [1, "Caio", 5],
+      [2, "Ana", 4.8],
+      [3, "Bia", 4.2],
+    ])
   })
 })
